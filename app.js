@@ -95,9 +95,9 @@ async function pdfjsText(f){const lib=await loadPdfjs();const doc=await lib.getD
  return {text:out.join("\n").replace(/[ \t]+\n/g,"\n").replace(/\n{3,}/g,"\n\n").trim(),pages:doc.numPages};}
 async function fileText(f){
  if(!/\.pdf$/i.test(f.name))return {text:await f.text(),how:"글"};
- let up=null;try{up=await upstageParse(f)}catch(e){}
+ let up=null,why="";try{up=await upstageParse(f)}catch(e){why=e.message==="Failed to fetch"?"Upstage 연결 막힘":e.message}
  if(up)return {text:up,how:"Upstage Document Parse"};
- const r=await pdfjsText(f);return {text:r.text,how:"브라우저 추출 ("+r.pages+"쪽)"};
+ const r=await pdfjsText(f);return {text:r.text,how:"브라우저 추출 "+r.pages+"쪽 (Upstage 실패: "+why+")"};
 }
 [["sopFile","sopBox"],["wsFile","wsBox"],["cvFile","cvBox"]].forEach(([f,b])=>{$(f).onchange=async e=>{const files=[...e.target.files];if(!files.length)return;$("docsMsg").textContent="파일에서 글자를 뽑는 중…";
  try{const parts=[],hows=[];for(const file of files){$("docsMsg").textContent=file.name+" 읽는 중…";const r=await fileText(file);hows.push(file.name+": "+r.text.length.toLocaleString()+"자, "+r.how);parts.push(files.length>1?"=== "+file.name.replace(/\.[^.]+$/,"")+" ===\n"+r.text:r.text)}$(b).value=parts.join("\n\n");$("docsMsg").textContent=hows.join(" · ")+". 아래 칸에서 내용을 확인하고 \"이 학교 자료 저장\"을 눌러 주세요."}
