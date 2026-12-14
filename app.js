@@ -48,17 +48,17 @@ function renderPanel(box,s,active){box.textContent="";PANELS[s].forEach((p,i)=>{
 const state={school:null,queue:[],idx:0,log:[],current:null,phase:"idle",inInterview:false,timerId:null,t0:0,stream:null,rec:null,chunks:[],recStartAt:0,recog:null,notes:LS.get("notes",{habits:{},words:{},pron:{}}),docTab:"FSU",voices:[],extrasP:null,ending:false};
 
 // ---------- settings ----------
-const MODELS=["solar-pro-4","solar-mini-4-5"];
-function cfg(){const c=LS.get("cfg",{key:"",model:"solar-pro-4",proxy:"",name:""});if(!MODELS.includes(c.model))c.model=/mini/.test(c.model||"")?"solar-mini-4-5":"solar-pro-4";return c}
-function loadCfg(){const c=cfg();$("apiKey").value=c.key||"";$("model").value=c.model;$("proxyUrl").value=c.proxy||"";$("myName").value=c.name||"";$("keyState").textContent=c.key?"· 저장됨":"· 아직 없음";if(!c.key)$("keyBox").open=true}
-$("saveKey").onclick=()=>{LS.set("cfg",{key:$("apiKey").value.trim(),model:$("model").value,proxy:$("proxyUrl").value.trim(),name:$("myName").value.trim()});loadCfg();$("keyMsg").textContent="저장했어요."};
+const MODEL="solar-pro-4";
+function cfg(){return LS.get("cfg",{key:"",proxy:"",name:""})}
+function loadCfg(){const c=cfg();$("apiKey").value=c.key||"";$("proxyUrl").value=c.proxy||"";$("myName").value=c.name||"";$("keyState").textContent=c.key?"· 저장됨":"· 아직 없음";if(!c.key)$("keyBox").open=true}
+$("saveKey").onclick=()=>{LS.set("cfg",{key:$("apiKey").value.trim(),proxy:$("proxyUrl").value.trim(),name:$("myName").value.trim()});loadCfg();$("keyMsg").textContent="저장했어요."};
 $("testKey").onclick=async()=>{$("saveKey").onclick();$("keyMsg").className="muted";$("keyMsg").textContent="확인하는 중…";
  try{const t=await solar("Reply with the single word OK.",{max_tokens:5});$("keyMsg").className="ok";$("keyMsg").textContent="연결됐어요 ("+t.trim().slice(0,20)+")"}
  catch(e){$("keyMsg").className="err";$("keyMsg").textContent=e.message}};
 
 async function solar(prompt,opt){
  const c=cfg();if(!c.key)throw new Error("Upstage API 키가 없어요. 맨 위 준비물에서 넣어 주세요.");
- const payload=Object.assign({model:c.model,messages:[{role:"user",content:prompt}],temperature:0.6},opt||{});
+ const payload=Object.assign({model:MODEL,messages:[{role:"user",content:prompt}],temperature:0.6},opt||{});
  let r;
  try{
   if(c.proxy){r=await fetch(c.proxy,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:c.key,payload})})}
