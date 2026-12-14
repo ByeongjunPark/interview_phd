@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PhD 인터뷰 연습실</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<div style="max-width:920px;margin:0 auto;padding:34px 16px 10px">
+<p class="mono" style="margin:0;color:var(--accent);font-size:12px;text-transform:uppercase">// Interview Simulator · FSU ISLT · IUB IST · PSU LDT · Upstage Solar</p>
+<h1 style="margin:6px 0 8px;font-size:32px;line-height:1.2;letter-spacing:-.01em">PhD 인터뷰 연습실</h1>
+<p style="margin:0;color:var(--muted);max-width:680px">교수 5인 패널이 돌아가며 공통 질문 6개를 하고, 내 SoP·CV·라이팅 샘플과 앞선 답을 보고 추가 질문 3개를 해요. 질문은 목소리로만 나오고, 답은 2분 안에 말로 해요. 끝나면 Upstage Solar가 전체 기록을 평가해요.</p>
+</div>
+</header>
+<main class="wrap">
+
+<section class="card" id="setup">
+<h2 class="step-title">0. 준비물 (처음 한 번)</h2>
+<p class="muted" style="margin-top:0">API 키와 내 자료는 이 컴퓨터의 브라우저에만 저장되고 깃허브에는 올라가지 않아요. 집 컴퓨터 Chrome에서 쓰세요.</p>
+<details id="keyBox">
+<summary style="cursor:pointer">Upstage API 키 <span id="keyState" class="muted"></span></summary>
+<div class="label">API 키 (console.upstage.ai에서 발급)</div>
+<input type="password" id="apiKey" autocomplete="off" placeholder="up_...">
+<div class="label">모델</div>
+<select id="model"><option value="solar-pro4">solar-pro4 (권장)</option><option value="solar-mini4">solar-mini4 (빠름)</option></select>
+<div class="label">내 이름 (면접관이 부를 이름, 영어)</div>
+<input type="text" id="myName" placeholder="e.g. Jane Kim">
+<div class="label">프록시 주소 (보통은 비워 두세요. "연결 확인"이 막히면 README의 Apps Script 주소를 넣어요)</div>
+<input type="text" id="proxyUrl" placeholder="https://script.google.com/macros/s/.../exec">
+<div class="row" style="margin-top:10px"><button class="btn" id="saveKey">저장</button><button class="btn" id="testKey">연결 확인</button><span id="keyMsg" class="muted"></span></div>
+</details>
+<details id="docsBox" style="margin-top:10px">
+<summary style="cursor:pointer">내 자료 (학교별 SoP·라이팅 샘플·CV) <span id="docsState" class="muted"></span></summary>
+<div class="tabs" id="docTabs"></div>
+<p class="muted" style="margin:4px 0">PDF나 txt 파일을 고르면 글자를 뽑아 칸에 넣어요. 직접 붙여 넣어도 돼요.</p>
+<div class="label">SoP <input type="file" id="sopFile" accept=".pdf,.txt,.md"></div>
+<textarea id="sopBox" rows="8"></textarea>
+<div class="label">라이팅 샘플 <input type="file" id="wsFile" accept=".pdf,.txt,.md"></div>
+<textarea id="wsBox" rows="6"></textarea>
+<div class="label">CV (세 학교 공통) <input type="file" id="cvFile" accept=".pdf,.txt,.md"></div>
+<textarea id="cvBox" rows="6"></textarea>
+<div class="label">참고 메모 (면접관 맥락, 피해야 할 말 등)</div>
+<textarea id="noteBox" rows="3"></textarea>
+<div class="row" style="margin-top:8px"><button class="btn" id="saveDocs">이 학교 자료 저장</button><span id="docsMsg" class="muted"></span></div>
+</details>
+</section>
+
+<section class="card" id="step1">
+<h2 class="step-title">1. 어느 학교 면접을 연습할까요?</h2>
+<div class="schools">
+<button class="school" data-school="FSU"><b>FSU</b><span>Instructional Systems &amp; Learning Technologies</span></button>
+<button class="school" data-school="IUB"><b>IUB</b><span>Instructional Systems Technology</span></button>
+<button class="school" data-school="PSU"><b>PSU</b><span>Learning, Design, and Technology</span></button>
+</div>
+</section>
+
+<section class="card hidden" id="step2">
+<h2 class="step-title" id="setupTitle">2. 면접 준비</h2>
+<div class="label">희망 지도교수 (패널 맨 앞, 내 브라우저에만 저장)</div>
+<select id="advisorSel"></select>
+<div class="label">오늘의 면접 패널 (5명)</div>
+<div class="panel" id="setupPanel"></div>
+<p class="muted" style="margin:8px 0 4px">공통 질문 6개(자기소개, 왜 미국 박사, 연구 관심사, 연구 경험, 지도교수와의 핏, 향후 진로) 다음에 추가 질문 3개가 나와요. 질문은 글로 안 나오고 목소리로만 나와요. 못 알아들었으면 "다시 듣기"를 누르세요.</p>
+<p class="muted" style="margin:4px 0">질문이 끝나면 바로 2분 타이머가 돌고, 말하는 대로 받아 적혀요. 다 말했으면 <b>Enter</b>나 "답변 끝"을 누르세요. 스피커 소리가 섞이지 않게 이어폰을 쓰면 좋아요. 면접 전체가 영상으로 녹화되고, 끝나면 내 컴퓨터에 저장할 수 있어요.</p>
+<div class="row" style="margin-top:12px"><button class="btn primary" id="enterBtn">면접 들어가기</button><button class="btn" id="backBtn">학교 다시 고르기</button></div>
+<p class="muted" id="setupNote"></p>
+</section>
+
+<section class="card hidden" id="step3">
+<div class="row" style="justify-content:space-between;align-items:flex-end"><span class="chip" id="qProgress">질문 1 / 9</span><span><span class="muted" id="phaseLbl">준비</span> <span class="timer" id="timer">2:00</span></span></div>
+<div class="bar"><i id="bar"></i></div>
+<div class="panel live" id="livePanel"></div>
+<p class="who" id="whoLbl"></p>
+<p class="q-en hidden" id="qText"></p>
+<div class="cols" style="margin-top:14px">
+<div>
+<div class="cam"><video id="video" autoplay playsinline muted></video><div class="ph" id="camPh">카메라를 켜는 중이에요</div><span class="rec hidden" id="recBadge">녹화 중</span></div>
+<div class="row" style="margin-top:8px"><button class="btn" id="replayBtn" disabled>다시 듣기</button></div>
+</div>
+<div>
+<div class="row"><button class="btn primary" id="doneBtn" disabled>답변 끝 (Enter)</button></div>
+<div class="label">받아쓰기 (말하면 적혀요. 틀린 글자는 고쳐도 돼요)</div>
+<textarea id="answerBox" rows="9"></textarea>
+<p class="muted" id="micNote"></p>
+<div class="row"><button class="btn" id="endBtn">면접 중단하고 평가</button></div>
+</div>
+</div>
+</section>
+
+<section class="card hidden" id="summary">
+<h2 class="step-title">면접 평가</h2>
+<div class="row" id="videoRow"></div>
+<div id="sumBody"></div>
+<div id="sumItems"></div>
+<div class="row" style="margin-top:12px"><button class="btn primary" id="againBtn">다시 연습</button><button class="btn" id="otherBtn">다른 학교 고르기</button></div>
+</section>
+
+<section class="card" id="notes">
+<h2 class="step-title">교정 노트 (말버릇·단어·발음)</h2>
+<div id="notesBody"><p class="muted">아직 노트가 없어요. 연습을 마치면 여기에 쌓여요.</p></div>
+</section>
+
+<section class="card" id="history">
+<h2 class="step-title">지난 연습 기록</h2>
+<div id="histBody"><p class="muted">아직 기록이 없어요.</p></div>
+<div class="row" style="margin-top:10px"><button class="btn" id="exportBtn">기록·노트 백업 파일 받기</button><label class="btn" style="display:inline-block">백업 불러오기<input type="file" id="importFile" accept=".json" class="hidden"></label><span id="backupMsg" class="muted"></span></div>
+</section>
+
+<p class="muted" style="text-align:center;font-size:13px">기록과 노트는 이 브라우저에만 저장돼요. 받아쓰기는 Chrome 음성 인식을 쓰고, 질문 생성과 평가는 내 Upstage API 키로 Solar에 보내요.</p>
+</main>
+<script src="faculty.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

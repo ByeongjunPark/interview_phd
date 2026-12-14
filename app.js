@@ -1,0 +1,398 @@
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const fmt=s=>{s=Math.max(0,s);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const LS={get:(k,d)=>{try{const v=localStorage.getItem("iv_"+k);return v?JSON.parse(v):d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem("iv_"+k,JSON.stringify(v));return true}catch(e){return false}}};
+const CTX=window.FACULTY_CONTEXT||{FACULTY:{},CURRIC:{}};
+
+// ---------- panel ----------
+const FACULTY_POOL={
+FSU:["Songhee Han","Secil Caskurlu","Vanessa Dennen","Bret Staudt Willet","Kadir Kozan"],
+IUB:["Kyungbin Kwon","Gamze Ozogul","Thomas Brush","Anne Ottenbreit-Leftwich","Elizabeth Boling"],
+PSU:["ChanMin Kim","Marcela Borge","Priya Sharma","Susan Land","Heather Toomey Zimmerman"]
+};
+// 희망 지도교수는 내 브라우저에만 저장. 패널 맨 앞에 옴
+const PANELS={};
+function buildPanels(){const adv=LS.get("advisor",{});Object.keys(FACULTY_POOL).forEach(s=>{const pool=FACULTY_POOL[s].slice();const a=adv[s]&&pool.includes(adv[s])?adv[s]:pool[0];const rest=pool.filter(n=>n!==a);PANELS[s]=[{n:a,r:"희망 지도교수"}].concat(rest.map(n=>({n,r:"교수"})))})}
+buildPanels();
+const myName=()=>(cfg().name||"").trim();
+const firstName=()=>myName().split(/\s+/)[0]||"";
+const NQ=6,NX=3,LIMIT=120;
+const ORDER=[0,3,1,2,0,4],XORDER=[2,4,1];
+function commonQuestions(s){
+ const adv="Dr. "+PANELS[s][0].n;
+ return [
+ {en:"So, to start, could you please introduce yourself?",ko:"자기소개"},
+ {en:"Why do you want to pursue a PhD, and why in the United States rather than in Korea?",ko:"왜 미국에서 박사를 하려 하는가"},
+ {en:"Could you tell us about your research interests? What do you want to study, why does it matter, and how would you study it?",ko:"연구 관심사 (Why / What / How)"},
+ {en:"Can you walk us through your research experience so far, and what you learned from it?",ko:"연구 경험"},
+ {en:"Why do you think you are a good fit to work with "+adv+", and with this program?",ko:"왜 이 교수와 핏이 맞는가"},
+ {en:"Looking ahead, what kind of career do you want after you finish the PhD?",ko:"향후 진로"}
+ ].map((q,i)=>Object.assign(q,{by:ORDER[i],common:true}));
+}
+const FALLBACK_X=[
+ {en:"What is the main limitation of the study you described, and how would you design the next one to address it?",ko:"연구의 한계와 다음 설계"},
+ {en:"In your writing sample, what is the main limitation of your argument, and how would you test it empirically?",ko:"라이팅 샘플의 한계와 검증"},
+ {en:"If your research context is back home, how would you collect data while studying in the United States?",ko:"미국에서 하는 데이터 수집"},
+ {en:"How would you measure whether AI support builds real competence rather than an illusion of competence?",ko:"역량 대 착각의 측정"},
+ {en:"What methods training do you think you still need, and how would you get it in this program?",ko:"부족한 방법론 훈련"}
+];
+function panelText(s){return PANELS[s].map((p,i)=>(i+1)+". Dr. "+p.n+" ("+(i===0?"the applicant's intended advisor":i===1?"another professor the applicant named":"program faculty")+")").join("; ")}
+function initials(n){const p=n.split(/[\s-]+/).filter(Boolean);return (p[0][0]+(p[p.length-1][0]||"")).toUpperCase()}
+function renderPanel(box,s,active){box.textContent="";PANELS[s].forEach((p,i)=>{const d=el("div",null,"prof"+(i===active?" on":""));d.appendChild(el("div",initials(p.n),"av"));d.appendChild(el("div","Dr. "+p.n,"nm"));d.appendChild(el("div",p.r,"rl"));box.appendChild(d)})}
+
+// ---------- state ----------
+const state={school:null,queue:[],idx:0,log:[],current:null,phase:"idle",inInterview:false,timerId:null,t0:0,stream:null,rec:null,chunks:[],recStartAt:0,recog:null,notes:LS.get("notes",{habits:{},words:{},pron:{}}),docTab:"FSU",voices:[],extrasP:null,ending:false};
+
+// ---------- settings ----------
+function cfg(){return LS.get("cfg",{key:"",model:"solar-pro4",proxy:"",name:""})}
+function loadCfg(){const c=cfg();$("apiKey").value=c.key||"";$("model").value=c.model||"solar-pro4";$("proxyUrl").value=c.proxy||"";$("myName").value=c.name||"";$("keyState").textContent=c.key?"· 저장됨":"· 아직 없음";if(!c.key)$("keyBox").open=true}
+$("saveKey").onclick=()=>{LS.set("cfg",{key:$("apiKey").value.trim(),model:$("model").value,proxy:$("proxyUrl").value.trim(),name:$("myName").value.trim()});loadCfg();$("keyMsg").textContent="저장했어요."};
+$("testKey").onclick=async()=>{$("saveKey").onclick();$("keyMsg").className="muted";$("keyMsg").textContent="확인하는 중…";
+ try{const t=await solar("Reply with the single word OK.",{max_tokens:5});$("keyMsg").className="ok";$("keyMsg").textContent="연결됐어요 ("+t.trim().slice(0,20)+")"}
+ catch(e){$("keyMsg").className="err";$("keyMsg").textContent=e.message}};
+
+async function solar(prompt,opt){
+ const c=cfg();if(!c.key)throw new Error("Upstage API 키가 없어요. 맨 위 준비물에서 넣어 주세요.");
+ const payload=Object.assign({model:c.model||"solar-pro4",messages:[{role:"user",content:prompt}],temperature:0.6},opt||{});
+ let r;
+ try{
+  if(c.proxy){r=await fetch(c.proxy,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:c.key,payload})})}
+  else{r=await fetch("https://api.upstage.ai/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+c.key},body:JSON.stringify(payload)})}
+ }catch(e){throw new Error(c.proxy?"프록시에 연결하지 못했어요. 주소와 배포 권한(모든 사용자)을 확인해 주세요.":"브라우저에서 Upstage로 바로 연결이 막혔어요. README대로 Apps Script 프록시를 만들어 주소를 넣어 주세요.")}
+ const txt=await r.text();let j;try{j=JSON.parse(txt)}catch(e){throw new Error("응답을 읽지 못했어요: "+txt.slice(0,120))}
+ if(j.error)throw new Error("Upstage 오류: "+(j.error.message||JSON.stringify(j.error)).slice(0,160));
+ if(!r.ok)throw new Error("Upstage 오류 "+r.status);
+ const m=j.choices&&j.choices[0]&&j.choices[0].message;return (m&&m.content)||"";
+}
+function parseJSON(t){t=String(t).replace(/```json|```/g,"");const m=t.match(/[\[{][\s\S]*[\]}]/);if(!m)throw new Error("no json");return JSON.parse(m[0])}
+
+// ---------- my documents ----------
+function docsFor(s){const all=LS.get("docs",{});const d=all[s]||{};return {sop:d.sop||"",ws:d.ws||"",cv:all.CV||"",note:d.note||""}}
+function renderDocTabs(){const t=$("docTabs");t.textContent="";["FSU","IUB","PSU"].forEach(s=>{const b=el("button",s,"tab"+(s===state.docTab?" on":""));b.onclick=()=>{state.docTab=s;renderDocTabs();fillDocs()};t.appendChild(b)})}
+function fillDocs(){const d=docsFor(state.docTab);$("sopBox").value=d.sop;$("wsBox").value=d.ws;$("cvBox").value=d.cv;$("noteBox").value=d.note;$("docsMsg").textContent=""}
+function docsStatus(){const all=LS.get("docs",{});const ok=["FSU","IUB","PSU"].filter(s=>all[s]&&all[s].sop);$("docsState").textContent=ok.length?"· SoP 있음: "+ok.join(", ")+(all.CV?" · CV 있음":" · CV 없음"):"· 아직 없음";if(!ok.length)$("docsBox").open=true}
+$("saveDocs").onclick=()=>{const all=LS.get("docs",{});all[state.docTab]={sop:$("sopBox").value,ws:$("wsBox").value,note:$("noteBox").value};all.CV=$("cvBox").value;$("docsMsg").textContent=LS.set("docs",all)?state.docTab+" 자료를 저장했어요.":"저장하지 못했어요 (브라우저 저장 공간 부족).";docsStatus()};
+let pdfjs=null;
+async function loadPdfjs(){if(pdfjs)return pdfjs;await new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";s.onload=res;s.onerror=rej;document.head.appendChild(s)});pdfjs=window.pdfjsLib;pdfjs.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";return pdfjs}
+async function fileText(f){
+ if(/\.pdf$/i.test(f.name)){const lib=await loadPdfjs();const doc=await lib.getDocument({data:await f.arrayBuffer()}).promise;let out=[];for(let i=1;i<=doc.numPages;i++){const p=await doc.getPage(i);const c=await p.getTextContent();let line="",lastY=null;c.items.forEach(it=>{const y=it.transform[5];if(lastY!==null&&Math.abs(y-lastY)>2){out.push(line);line=""}line+=it.str;lastY=y});out.push(line);out.push("")}return out.join("\n").replace(/\n{3,}/g,"\n\n").trim()}
+ return await f.text();
+}
+[["sopFile","sopBox"],["wsFile","wsBox"],["cvFile","cvBox"]].forEach(([f,b])=>{$(f).onchange=async e=>{const file=e.target.files[0];if(!file)return;$("docsMsg").textContent="파일에서 글자를 뽑는 중…";try{$(b).value=await fileText(file);$("docsMsg").textContent="불러왔어요. \"이 학교 자료 저장\"을 눌러 주세요."}catch(err){$("docsMsg").textContent="파일을 읽지 못했어요. 글을 직접 붙여 넣어 주세요."}e.target.value=""}});
+
+function materials(d,s){return `STATEMENT OF PURPOSE (${s}):\n"""${d.sop||"(not provided)"}"""\n\nWRITING SAMPLE(S) SUBMITTED TO ${s}:\n"""${d.ws||"(not provided)"}"""\n\nCV:\n"""${d.cv||"(not provided)"}"""\n\nAPPLICANT'S CONTEXT NOTES (Korean):\n"""${d.note||""}"""\n\nPROGRAM FACULTY AND THEIR RESEARCH (from official pages):\n"""${CTX.FACULTY[s]||""}"""\n\nPROGRAM CURRICULUM AND MILESTONES (official handbook):\n"""${CTX.CURRIC[s]||""}"""`}
+
+// ---------- step 1, 2 ----------
+function show(ids){["step1","step2","step3","summary"].forEach(i=>$(i).classList.toggle("hidden",!ids.includes(i)))}
+function pickSchool(s){
+ state.school=s;buildPanels();fillAdvisor(s);document.querySelectorAll(".school").forEach(x=>x.classList.toggle("on",x.dataset.school===s));
+ renderPanel($("setupPanel"),s,-1);$("setupTitle").textContent="2. "+s+" 면접 준비";
+ const m=[];if(!cfg().key)m.push("Upstage API 키가 없으면 추가 질문은 기본 질문으로 나오고 평가는 안 돼요.");if(!docsFor(s).sop)m.push(s+" SoP가 아직 없어요. 맨 위 \"내 자료\"에 넣어 주세요.");
+ if(!(window.SpeechRecognition||window.webkitSpeechRecognition))m.push("이 브라우저는 받아쓰기를 지원하지 않아요. Chrome에서 열어 주세요.");
+ $("setupNote").textContent=m.join(" ");
+ show(["step1","step2"]);$("step2").scrollIntoView({behavior:"smooth"});
+}
+document.querySelectorAll(".school").forEach(b=>b.addEventListener("click",()=>pickSchool(b.dataset.school)));
+function fillAdvisor(s){const sel=$("advisorSel");sel.textContent="";FACULTY_POOL[s].forEach(n=>{const o=el("option","Dr. "+n);o.value=n;sel.appendChild(o)});sel.value=PANELS[s][0].n}
+$("advisorSel").onchange=()=>{const a=LS.get("advisor",{});a[state.school]=$("advisorSel").value;LS.set("advisor",a);buildPanels();renderPanel($("setupPanel"),state.school,-1)};
+$("backBtn").onclick=()=>{show(["step1"]);window.scrollTo({top:0,behavior:"smooth"})};
+
+// ---------- voices (speechSynthesis) ----------
+function loadVoices(){const v=speechSynthesis.getVoices().filter(x=>/^en[-_](US|GB|AU|CA|IE|IN)/i.test(x.lang));
+ const pref=["Google US English","Google UK English Female","Google UK English Male","Microsoft Aria","Microsoft Guy","Microsoft Jenny","Microsoft Ryan","Microsoft Sonia","Samantha","Daniel"];
+ v.sort((a,b)=>{const ia=pref.findIndex(p=>a.name.includes(p)),ib=pref.findIndex(p=>b.name.includes(p));return (ia<0?99:ia)-(ib<0?99:ib)});state.voices=v}
+if("speechSynthesis" in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
+function voiceFor(i){const v=state.voices;if(!v.length)return {voice:null,pitch:1};return {voice:v[i%v.length],pitch:[1,1.08,0.92,1.04,0.96][i%5]}}
+function speak(text,who){
+ return new Promise(res=>{
+  if(!("speechSynthesis" in window)){showText(text);setTimeout(res,Math.min(9000,2500+text.split(/\s+/).length*180));return}
+  speechSynthesis.cancel();
+  const parts=text.match(/[^.!?]+[.!?]*/g)||[text];const vf=voiceFor(who||0);let i=0,done=false;
+  const guard=setTimeout(()=>{if(!done){done=true;res()}},Math.max(8000,text.length*120));
+  const next=()=>{if(done)return;if(i>=parts.length){done=true;clearTimeout(guard);res();return}
+   const u=new SpeechSynthesisUtterance(parts[i++].trim());u.lang="en-US";if(vf.voice)u.voice=vf.voice;u.pitch=vf.pitch;u.rate=0.98;
+   u.onend=next;u.onerror=()=>{if(!done){done=true;clearTimeout(guard);res()}};speechSynthesis.speak(u)};
+  next();
+ });
+}
+function showText(t){$("qText").textContent=t;$("qText").classList.remove("hidden")}
+
+// ---------- speech recognition ----------
+let finalText="",partial="";
+function renderAnswer(){$("answerBox").value=(finalText+(partial?" "+partial:"")).trim()}
+$("answerBox").addEventListener("input",()=>{finalText=$("answerBox").value;partial=""});
+function startRecog(){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){$("micNote").textContent="이 브라우저는 받아쓰기를 지원하지 않아요. 답을 직접 쳐 주세요.";return}
+ const r=new SR();r.lang="en-US";r.continuous=true;r.interimResults=true;
+ r.onresult=e=>{if(state.phase!=="answering")return;let interim="";for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal){finalText+=(finalText&&!/\s$/.test(finalText)?" ":"")+t.trim()}else interim+=t}partial=interim;renderAnswer()};
+ r.onerror=e=>{if(e.error==="not-allowed"||e.error==="service-not-allowed"){$("micNote").textContent="마이크가 막혀 있어요. 주소창 왼쪽 아이콘에서 마이크를 허용하고 새로고침해 주세요.";state.recogBlocked=true}};
+ r.onend=()=>{if(state.inInterview&&!state.recogBlocked){try{r.start()}catch(e){}}};
+ state.recog=r;try{r.start()}catch(e){}
+}
+function stopRecog(){const r=state.recog;state.recog=null;if(r){r.onend=null;try{r.stop()}catch(e){}}}
+
+// ---------- camera & recording (whole interview) ----------
+async function camOn(){
+ try{const s=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480},audio:true});state.stream=s;$("video").srcObject=s;$("camPh").classList.add("hidden");
+  const types=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm","video/mp4"];const mt=types.find(t=>MediaRecorder.isTypeSupported(t));
+  state.chunks=[];const r=new MediaRecorder(s,Object.assign({videoBitsPerSecond:900000},mt?{mimeType:mt}:{}));r.ondataavailable=e=>{if(e.data&&e.data.size)state.chunks.push(e.data)};r.start(1000);state.rec=r;state.recStartAt=Date.now();$("recBadge").classList.remove("hidden");
+ }catch(e){$("camPh").textContent="카메라·마이크를 켜지 못했어요. 주소창 왼쪽 아이콘에서 허용하고 새로고침해 주세요.";}
+}
+async function camOff(){
+ let blob=null;const r=state.rec;state.rec=null;
+ if(r&&r.state!=="inactive"){blob=await new Promise(res=>{r.onstop=()=>res(new Blob(state.chunks,{type:(r.mimeType||"video/webm").split(";")[0]}));try{r.stop()}catch(e){res(null)}})}
+ if(state.stream){state.stream.getTracks().forEach(t=>t.stop());state.stream=null}
+ $("video").srcObject=null;$("recBadge").classList.add("hidden");$("camPh").textContent="카메라를 켜는 중이에요";$("camPh").classList.remove("hidden");
+ return blob;
+}
+
+// ---------- extra questions ----------
+async function generateExtras(s,log){
+ const P=PANELS[s];const d=docsFor(s);
+ const fb=()=>shuffle(FALLBACK_X).slice(0,NX).map((q,i)=>Object.assign({},q,{by:XORDER[i],extra:true}));
+ if(!cfg().key)return fb();
+ const past=LS.get("history",[]).flatMap(h=>(h.items||[]).filter(x=>x.extra).map(x=>x.q)).slice(0,30);
+ const heard=log.map((x,i)=>`Q${i+1} (${x.ko}): ${x.answer}`).join("\n");
+ const plan=XORDER.map((b,i)=>`X${i+1} asked by Dr. ${P[b].n}`).join("; ");
+ const prompt=`You are on a PhD admissions interview panel at ${s}: ${panelText(s)}. The applicant${myName()?", "+myName()+",":""} (background in the CV below) has just answered the standard questions (self-introduction, why a PhD in the U.S., research interests, research experience, fit with the advisor, career plans). The answers so far (speech-to-text, ignore recognition glitches):
+"""${heard||"(none)"}"""
+
+${materials(d,s)}
+
+Now write exactly ${NX} additional questions, asked in turn: ${plan}. Each must come from that professor's own research and role in PROGRAM FACULTY and dig into something specific in the SoP, CV, writing sample(s) or the program curriculum: the design, measurement or feasibility of a planned study, a claim or limitation in the writing sample, a project or role on the CV, data access from the U.S., methods training, or a tension with the professor's tradition. Where the answers above were vague, inconsistent with his documents or overclaimed, press on that. Do not repeat the standard questions. The questions are heard only, never read: natural spoken English, one question each, at most two parts, under about 50 words.${past.length?`\nAvoid repeating these earlier questions: ${past.join(" | ")}`:""}
+
+Return ONLY a JSON array of ${NX} objects in order: [{"en":"question","ko":"한국어로 이 질문의 요지와 근거가 된 자료"}]`;
+ try{const t=await Promise.race([solar(prompt),wait(45000).then(()=>{throw new Error("timeout")})]);const arr=parseJSON(t);if(!Array.isArray(arr)||arr.length<NX)throw new Error("bad");return arr.slice(0,NX).map((q,i)=>({en:String(q.en||""),ko:String(q.ko||""),by:XORDER[i],extra:true}))}
+ catch(e){return fb()}
+}
+
+// ---------- interview ----------
+$("enterBtn").onclick=async()=>{
+ const s=state.school;state.queue=commonQuestions(s);state.idx=0;state.log=[];state.extrasP=null;state.recogBlocked=false;
+ state.inInterview=true;state.phase="idle";state.ending=false;
+ $("qText").classList.add("hidden");$("qText").textContent="";$("answerBox").value="";$("micNote").textContent="";
+ renderPanel($("livePanel"),s,-1);$("whoLbl").textContent="패널이 입장하는 중이에요";
+ show(["step3"]);window.scrollTo({top:$("step3").offsetTop-10,behavior:"smooth"});
+ await camOn();startRecog();
+ renderPanel($("livePanel"),s,0);$("whoLbl").textContent="Dr. "+PANELS[s][0].n;$("phaseLbl").textContent="인사";
+ await speak("Hi"+(firstName()?" "+firstName():"")+", thank you for joining us today. There are five of us on the panel, and we will take turns asking questions. Please keep each answer to about two minutes. Let's begin.",0);
+ if(state.inInterview)runQuestion();
+};
+async function runQuestion(){
+ const q=state.queue[state.idx];state.current=q;const myIdx=state.idx;const p=PANELS[state.school][q.by||0];
+ $("qProgress").textContent="질문 "+(state.idx+1)+" / "+(NQ+NX)+" · "+(q.extra?"추가 질문 "+(state.idx-NQ+1)+"/"+NX:"공통 질문 "+(state.idx+1)+"/"+NQ);
+ $("qText").classList.add("hidden");$("qText").textContent="";
+ renderPanel($("livePanel"),state.school,q.by||0);$("whoLbl").textContent="Dr. "+p.n+" · 질문 중";
+ finalText="";partial="";$("answerBox").value="";
+ $("doneBtn").disabled=true;$("replayBtn").disabled=true;state.phase="asking";$("phaseLbl").textContent="질문 듣는 중";$("micNote").textContent="";
+ clearInterval(state.timerId);$("timer").textContent=fmt(LIMIT);$("timer").className="timer";$("bar").style.width="100%";
+ await wait(700);q.askedAt=Date.now();
+ await speak(q.en,q.by||0);
+ if(!state.inInterview||state.idx!==myIdx)return;
+ startAnswer();
+}
+function startAnswer(){
+ finalText="";partial="";$("answerBox").value="";
+ state.phase="answering";$("phaseLbl").textContent="답변 시간";
+ $("whoLbl").textContent=$("whoLbl").textContent.replace(/ · .*$/,"")+" · 답을 기다리는 중";
+ $("doneBtn").disabled=false;$("replayBtn").disabled=false;
+ if(!state.recogBlocked)$("micNote").textContent=state.recog?"말하면 바로 받아 적혀요. 다 말했으면 Enter.":"답을 직접 쳐 주세요.";
+ state.t0=Date.now();clearInterval(state.timerId);
+ state.timerId=setInterval(()=>{const left=LIMIT-Math.floor((Date.now()-state.t0)/1000);$("timer").textContent=fmt(left);$("bar").style.width=Math.max(0,left/LIMIT*100)+"%";$("timer").className="timer"+(left<=10?" over":left<=30?" warn":"");if(left<=0){clearInterval(state.timerId);finishAnswer(true)}},250);
+}
+const elapsed=()=>Math.min(LIMIT,Math.round((Date.now()-state.t0)/1000));
+$("replayBtn").onclick=async()=>{
+ if(!state.inInterview||state.phase!=="answering")return;
+ state.phase="replay";$("replayBtn").disabled=true;
+ await speak(state.current.en,state.current.by||0);
+ if(state.phase==="replay"){state.phase="answering";$("replayBtn").disabled=false}
+};
+document.addEventListener("keydown",e=>{if(!state.inInterview||state.phase!=="answering")return;const typing=e.target&&e.target.tagName==="TEXTAREA";if(e.key==="Enter"&&(!typing||e.ctrlKey||e.metaKey)){e.preventDefault();finishAnswer(false)}});
+async function finishAnswer(timeUp){
+ if(!state.current||(state.phase!=="answering"&&state.phase!=="replay"))return;
+ $("doneBtn").disabled=true;$("replayBtn").disabled=true;
+ const secs=elapsed();clearInterval(state.timerId);speechSynthesis.cancel();
+ state.phase="closing";$("phaseLbl").textContent="답변 마무리";
+ await wait(900);// 마지막 말이 받아 적히도록
+ state.phase="idle";
+ const q=state.current,answer=$("answerBox").value.trim();
+ state.log.push({q:q.en,ko:q.ko,by:q.by||0,extra:!!q.extra,answer:answer||"(답변 없음)",secs,timeUp:!!timeUp,fillers:countFillers(answer),at:Math.max(0,Math.round(((q.askedAt||Date.now())-state.recStartAt)/1000))});
+ state.idx++;
+ if(q.common&&state.idx===NQ-1&&!state.extrasP)state.extrasP=generateExtras(state.school,state.log.slice());
+ if(q.common&&state.idx===NQ&&state.inInterview){
+  if(!state.extrasP)state.extrasP=generateExtras(state.school,state.log.slice());
+  renderPanel($("livePanel"),state.school,-1);$("phaseLbl").textContent="잠시만";$("whoLbl").textContent="교수들이 메모를 맞춰 보는 중";
+  const xs=await state.extrasP;if(state.inInterview)state.queue=state.queue.concat(xs);
+ }
+ if(!state.inInterview)return;
+ if(state.idx>=state.queue.length){
+  renderPanel($("livePanel"),state.school,0);$("whoLbl").textContent="Dr. "+PANELS[state.school][0].n;$("phaseLbl").textContent="마무리";
+  await speak("That's all the questions we have for today. Thank you"+(firstName()?", "+firstName():"")+". We enjoyed talking with you.",0);
+  endInterview();return;
+ }
+ await wait(400);if(state.inInterview)runQuestion();
+}
+$("doneBtn").onclick=()=>finishAnswer(false);
+$("endBtn").onclick=async()=>{
+ if(state.phase==="answering"||state.phase==="replay"){const secs=elapsed();state.phase="closing";await wait(600);const a=$("answerBox").value.trim(),q=state.current;if(a)state.log.push({q:q.en,ko:q.ko,by:q.by||0,extra:!!q.extra,answer:a,secs,timeUp:false,fillers:countFillers(a),at:Math.max(0,Math.round(((q.askedAt||Date.now())-state.recStartAt)/1000))})}
+ endInterview();
+};
+async function endInterview(){
+ if(state.ending)return;state.ending=true;
+ state.inInterview=false;state.phase="idle";clearInterval(state.timerId);
+ if("speechSynthesis" in window)speechSynthesis.cancel();
+ stopRecog();const video=await camOff();renderPanel($("livePanel"),state.school,-1);
+ await finish(video);state.ending=false;
+}
+const FILLERS=["um","uh","erm","like","you know","actually","basically","kind of","sort of","i mean","so yeah"];
+function countFillers(t){const low=" "+t.toLowerCase().replace(/[^a-z' ]/g," ")+" ";const out={};FILLERS.forEach(f=>{const n=low.split(" "+f+" ").length-1;if(n)out[f]=n});return out}
+
+// ---------- evaluation ----------
+const SCORE_NAMES={content:"내용",doc_fit:"자료 일치",structure:"구조",english:"영어",delivery:"전달"};
+async function evalEntry(entry){
+ if(entry.answer==="(답변 없음)")return;
+ const s=state.school,d=docsFor(s),asker=PANELS[s][entry.by||0];
+ const who="Dr. "+asker.n+(entry.extra?" (an additional question drawn from the documents)":" (a standard interview question; judge it against what strong applicants say to this common question, grounded in the applicant's own documents)");
+ const wc=entry.answer.split(/\s+/).filter(Boolean).length;
+ const N=state.notes;
+ const known=Object.values(N.habits).sort((a,b)=>b.count-a.count).slice(0,6).map(h=>h.pattern);
+ const knownW=Object.values(N.words).sort((a,b)=>b.count-a.count).slice(0,6).map(w=>w.said+" -> "+w.better);
+ const fl=Object.entries(entry.fillers||{}).map(([k,v])=>k+" x"+v).join(", ");
+ const prompt=`You are coaching ${myName()||"the applicant"}, a non-native English speaker (background in the CV below), for a U.S. PhD admissions interview at ${s}. Judge as the interviewer ${who} would.
+
+${materials(d,s)}
+
+QUESTION: ${entry.q}
+ANSWER (speech-to-text transcript; ignore obvious recognition glitches):
+"""${entry.answer}"""
+Time used: ${entry.secs} of 120 seconds${entry.timeUp?" (cut off at the 2-minute limit)":""}, about ${wc} words.
+Filler words counted in the transcript: ${fl||"none detected (the recognizer may drop some)"}.
+${known.length?"Habits noted in earlier practice: "+known.join("; ")+". In fixes, say briefly whether any of them came back or improved.":""}
+${knownW.length?"Word upgrades suggested before: "+knownW.join("; ")+". Note if the applicant repeated the old wording.":""}
+
+Write all feedback in Korean, casual-polite, direct, no filler. Quote short phrases from the answer when pointing out problems. Check against the SoP, writing sample, and CV: flag contradictions, overclaims, and strong evidence from the documents the answer failed to use. Judge time use for a 2-minute limit. habits: recurring verbal habits only (fillers, hedging, run-on joins, weak openings or endings); empty array if none. english_fixes: word and phrasing upgrades, at most 5. pron_suspects: words in the transcript that look like speech-recognition errors and plausibly signal a mispronunciation; include only ones you are fairly confident about, empty array if none.
+
+Return ONLY JSON:
+{"scores":{"content":1-5,"doc_fit":1-5,"structure":1-5,"english":1-5,"delivery":1-5},
+"one_line":"한 줄 평",
+"strengths":["..."],
+"fixes":["구체적으로 고칠 점"],
+"doc_check":"SoP·라이팅 샘플·CV와 어긋나거나 빠뜨린 근거 (없으면 빈 문자열)",
+"english_fixes":[{"said":"원래 표현","better":"더 나은 표현"}],
+"habits":[{"pattern":"짧은 이름의 말버릇","example":"답변 속 짧은 인용","fix":"대신 이렇게"}],
+"pron_suspects":[{"heard":"받아쓰기에 이상하게 찍힌 단어","likely":"원래 말하려던 단어","tip":"한국어 화자가 흔히 틀리는 발음 요령 한 줄"}],
+"model_answer":"An improved English answer that fits in about 90 to 110 seconds of speech (about 180 to 220 words), in the applicant's voice, using only facts from the documents and the answer. No em dashes."}`;
+ try{entry.fb=parseJSON(await solar(prompt,{temperature:0.3}))}catch(e){entry.err="이 답변은 평가하지 못했어요. ("+e.message+")"}
+}
+function scoreGrid(scores,suffix){const sc=el("div",null,"scores");Object.keys(SCORE_NAMES).forEach(k=>{const v=scores&&scores[k];if(v==null||isNaN(+v))return;const b=el("div",null,"score");const n=el("div",(+v).toFixed(+v%1?1:0)+" / 5","n");n.style.color=v>=4?"var(--good)":v>=3?"var(--warn)":"var(--bad)";b.appendChild(n);b.appendChild(el("div",SCORE_NAMES[k]+(suffix||""),"t"));sc.appendChild(b)});return sc}
+function renderFeedback(body,fb,entry){
+ const fl=Object.entries(entry.fillers||{}).map(([k,v])=>k+" "+v+"번").join(", ");
+ body.appendChild(el("p","답변 시간 "+fmt(entry.secs)+(entry.timeUp?" (2분에서 끊김)":"")+(fl?" · 필러 "+fl:"")+(state.videoUrl?" · 영상 "+fmt(entry.at):""),"muted"));
+ if(fb.one_line){const p=el("p",fb.one_line);p.style.fontWeight="600";body.appendChild(p)}
+ body.appendChild(scoreGrid(fb.scores));
+ const list=(t,a)=>{if(!Array.isArray(a)||!a.length)return;body.appendChild(el("h4",t));const ul=el("ul");a.forEach(x=>ul.appendChild(el("li",String(x))));body.appendChild(ul)};
+ list("잘한 점",fb.strengths);list("고칠 점",fb.fixes);
+ if(fb.doc_check){body.appendChild(el("h4","SoP·라이팅 샘플·CV와 맞춰 볼 점"));body.appendChild(el("p",fb.doc_check))}
+ if(Array.isArray(fb.english_fixes)&&fb.english_fixes.length){body.appendChild(el("h4","영어 표현"));const ul=el("ul");fb.english_fixes.forEach(x=>ul.appendChild(el("li",(x.said||"")+"  →  "+(x.better||""))));body.appendChild(ul)}
+ if(Array.isArray(fb.habits)&&fb.habits.length){body.appendChild(el("h4","말버릇"));const ul=el("ul");fb.habits.forEach(h=>ul.appendChild(el("li",(h.pattern||"")+(h.example?" (\""+h.example+"\")":"")+(h.fix?"  →  "+h.fix:""))));body.appendChild(ul)}
+ if(Array.isArray(fb.pron_suspects)&&fb.pron_suspects.length){body.appendChild(el("h4","발음 의심 단어"));const ul=el("ul");fb.pron_suspects.forEach(p=>ul.appendChild(el("li",(p.heard||"")+" 로 들림 → "+(p.likely||"")+(p.tip?". "+p.tip:""))));body.appendChild(ul)}
+ if(fb.model_answer){body.appendChild(el("h4","다듬은 답변 예시 (2분 안)"));body.appendChild(el("div",fb.model_answer,"model"));const b=el("button","예시 답변 듣기","btn");b.style.marginTop="8px";b.onclick=()=>speak(fb.model_answer,0);body.appendChild(b)}
+}
+async function finish(video){
+ show(["summary"]);window.scrollTo({top:$("summary").offsetTop-10,behavior:"smooth"});
+ const body=$("sumBody"),items=$("sumItems"),vr=$("videoRow");body.textContent="";items.textContent="";vr.textContent="";
+ if(state.videoUrl)URL.revokeObjectURL(state.videoUrl);state.videoUrl=null;
+ const stamp=new Date();const fname="interview_"+state.school+"_"+stamp.toISOString().slice(0,16).replace(/[-:T]/g,"")+".webm";
+ if(video&&video.size){state.videoUrl=URL.createObjectURL(video);const a=el("a","면접 영상 내 컴퓨터에 저장 ("+(video.size/1048576).toFixed(1)+"MB)","btn primary");a.href=state.videoUrl;a.download=fname;a.style.textDecoration="none";vr.appendChild(a);vr.appendChild(el("span","영상은 저장해야 남아요. 아래 각 질문의 \"영상 n:nn\"이 그 질문이 시작된 시점이에요.","muted"))}
+ const done=state.log.filter(x=>x.answer!=="(답변 없음)");
+ if(!done.length){body.appendChild(el("p","답한 질문이 없어서 평가할 기록이 없어요.","muted"));return}
+ const status=el("p","","muted");body.appendChild(status);
+ let overall=null;
+ if(cfg().key){
+  for(let i=0;i<done.length;i++){status.textContent="답변 "+(i+1)+" / "+done.length+" 평가하는 중이에요…";await evalEntry(done[i])}
+  status.textContent="면접 전체 총평을 쓰는 중이에요…";
+  const s=state.school,d=docsFor(s);
+  const transcript=state.log.map((x,i)=>`Q${i+1}${x.extra?" (additional)":" (standard)"} by Dr. ${PANELS[s][x.by||0].n}: ${x.q}\nA${i+1} (${x.secs}s${x.timeUp?", cut at 2 min":""}): ${x.answer}\nScores: ${x.fb?JSON.stringify(x.fb.scores):"none"}`).join("\n\n");
+  const prompt=`You ran a mock PhD admissions panel interview for ${s} (a panel of five faculty: ${panelText(s)}) with a 2-minute limit per answer. Questions were heard only, never shown as text. The first six were the standard questions every applicant gets; the three marked additional were drawn from the documents and earlier answers.
+
+${materials(d,s)}
+
+FULL INTERVIEW RECORD:
+${transcript}
+
+Evaluate the interview as a whole, in Korean, direct and specific, no filler. In "patterns", say how the standard answers held together as one story and how the applicant handled the additional questions. Return ONLY JSON:
+{"overall":1-5,"verdict":"실제 면접이었다면 남을 인상 2~3문장","fit":"이 학교·교수진과의 연구 핏이 답변에서 얼마나 드러났는지","consistency":"답변들이 SoP·라이팅 샘플·CV와 일관됐는지, 어긋난 곳","time":"2분 시간 관리 평가","patterns":["답변 전반에 반복된 강점이나 약점"],"top3":["다음 연습 전에 고칠 3가지"],"questions_to_ask":["Two or three good questions the applicant could ask the panel at the end, in English, each naming the professor it is for"]}`;
+  try{overall=parseJSON(await solar(prompt,{temperature:0.3}))}catch(e){}
+ }
+ body.textContent="";
+ if(!cfg().key)body.appendChild(el("p","Upstage API 키가 없어 평가 없이 기록만 남겨요.","muted"));
+ const avg={};state.log.forEach(x=>{if(x.fb&&x.fb.scores)for(const k in x.fb.scores){const v=+x.fb.scores[k];if(!isNaN(v))(avg[k]=avg[k]||[]).push(v)}});
+ const avgS={};for(const k in avg)avgS[k]=avg[k].reduce((a,b)=>a+b,0)/avg[k].length;
+ if(overall){if(overall.overall!=null){const p=el("p","종합 "+overall.overall+" / 5");p.style.fontSize="20px";p.style.fontWeight="700";body.appendChild(p)}if(overall.verdict){const p=el("p",overall.verdict);p.style.fontWeight="600";body.appendChild(p)}}
+ if(Object.keys(avgS).length)body.appendChild(scoreGrid(avgS," 평균"));
+ if(overall){const para=(t,v)=>{if(!v)return;body.appendChild(el("h4",t));body.appendChild(el("p",String(v)))};const list=(t,a)=>{if(!Array.isArray(a)||!a.length)return;body.appendChild(el("h4",t));const ul=el("ul");a.forEach(x=>ul.appendChild(el("li",String(x))));body.appendChild(ul)};
+  para("연구 핏",overall.fit);para("자료와의 일관성",overall.consistency);para("시간 관리",overall.time);list("반복된 패턴",overall.patterns);list("다음에 고칠 3가지",overall.top3);list("역질문 후보",overall.questions_to_ask)}
+ else if(cfg().key)body.appendChild(el("p","총평은 받지 못했어요. 질문별 평가는 아래에 있어요.","muted"));
+ body.appendChild(el("h4","질문별 기록과 평가"));
+ state.log.forEach((x,i)=>{
+  const box=el("details",null,"qcard");if(i===0)box.open=true;
+  box.appendChild(el("summary","Q"+(i+1)+(x.extra?" · 추가":" · 공통")+" · Dr. "+PANELS[state.school][x.by||0].n+" · "+x.q));
+  if(x.ko)box.appendChild(el("p",x.ko,"muted"));
+  if(state.videoUrl){const b=el("button","이 질문 영상 보기 ("+fmt(x.at)+")","btn");b.onclick=()=>{let v=box.querySelector("video");if(!v){v=document.createElement("video");v.controls=true;v.src=state.videoUrl;v.style.cssText="width:100%;max-width:480px;border-radius:10px;margin-top:6px;display:block";b.after(v)}v.currentTime=x.at;v.play().catch(()=>{})};box.appendChild(b)}
+  box.appendChild(el("h4","내 답변"));box.appendChild(el("p",x.answer));
+  const fbDiv=el("div",null,"fb");if(x.fb)renderFeedback(fbDiv,x.fb,x);else if(x.err)fbDiv.appendChild(el("p",x.err,"muted"));box.appendChild(fbDiv);items.appendChild(box);
+ });
+ mergeNotes(state.log);
+ const rec={at:stamp.getTime(),school:state.school,video:video&&video.size?fname:"",items:state.log.map(x=>({q:x.q,ko:x.ko,by:"Dr. "+PANELS[state.school][x.by||0].n,extra:!!x.extra,answer:x.answer,secs:x.secs,at:x.at,one_line:x.fb?x.fb.one_line||"":"",scores:x.fb?x.fb.scores||null:null,model:x.fb?x.fb.model_answer||"":""})),overall:overall||null};
+ const h=LS.get("history",[]);h.unshift(rec);while(h.length&&!LS.set("history",h.slice(0,40)))h.pop();renderHistory();
+}
+$("againBtn").onclick=()=>pickSchool(state.school);
+$("otherBtn").onclick=()=>{show(["step1"]);window.scrollTo({top:0,behavior:"smooth"})};
+
+// ---------- notes ----------
+function nkey(s){return String(s||"").toLowerCase().replace(/[^a-z0-9가-힣' ]/g,"").trim().slice(0,60)}
+function mergeNotes(log){
+ const N=state.notes,today=new Date().toISOString().slice(0,10);
+ log.forEach(x=>{
+  Object.entries(x.fillers||{}).forEach(([f,c])=>{const k="filler:"+f;const h=N.habits[k]||(N.habits[k]={pattern:"필러 '"+f+"'",count:0,examples:[],fix:"잠깐 멈추고 다음 문장으로",last:""});h.count+=c;h.last=today});
+  const fb=x.fb;if(!fb)return;
+  (fb.habits||[]).forEach(h=>{const k=nkey(h.pattern);if(!k)return;const o=N.habits[k]||(N.habits[k]={pattern:h.pattern,count:0,examples:[],fix:h.fix||"",last:""});o.count++;o.last=today;if(h.fix)o.fix=h.fix;if(h.example){o.examples.unshift(h.example);o.examples=o.examples.slice(0,3)}});
+  (fb.english_fixes||[]).forEach(w=>{const k=nkey(w.said);if(!k||!w.better)return;const o=N.words[k]||(N.words[k]={said:w.said,better:w.better,count:0,last:""});o.count++;o.better=w.better;o.last=today});
+  (fb.pron_suspects||[]).forEach(p=>{const k=nkey(p.likely);if(!k)return;const o=N.pron[k]||(N.pron[k]={likely:p.likely,heard:[],tip:p.tip||"",count:0,last:""});o.count++;o.last=today;if(p.tip)o.tip=p.tip;if(p.heard&&!o.heard.includes(p.heard)){o.heard.unshift(p.heard);o.heard=o.heard.slice(0,3)}});
+ });
+ ["habits","words","pron"].forEach(g=>{N[g]=Object.fromEntries(Object.entries(N[g]).sort((a,b)=>b[1].count-a[1].count).slice(0,60))});
+ LS.set("notes",N);renderNotes();
+}
+function renderNotes(){
+ const N=state.notes,b=$("notesBody");
+ const groups=[["말버릇",N.habits,h=>h.pattern+" · "+h.count+"번"+(h.fix?" → "+h.fix:"")+(h.examples&&h.examples[0]?" (예: \""+h.examples[0]+"\")":"")],["더 나은 단어·표현",N.words,w=>w.said+"  →  "+w.better+(w.count>1?" · "+w.count+"번":"")],["발음 의심 단어",N.pron,p=>p.likely+(p.heard&&p.heard.length?" (\""+p.heard.join("\", \"")+"\" 로 들림)":"")+(p.tip?" · "+p.tip:"")+(p.count>1?" · "+p.count+"번":"")]];
+ if(!groups.some(g=>Object.keys(g[1]).length))return;
+ b.textContent="";
+ groups.forEach(([t,obj,f])=>{const arr=Object.values(obj).sort((a,c)=>c.count-a.count);if(!arr.length)return;b.appendChild(el("h4",t));const ul=el("ul");arr.slice(0,15).forEach(x=>ul.appendChild(el("li",f(x))));b.appendChild(ul)});
+ const reset=el("button","노트 비우기","btn");reset.style.marginTop="10px";
+ reset.onclick=()=>{if(!reset.dataset.arm){reset.dataset.arm="1";reset.textContent="한 번 더 누르면 모두 지워져요";return}state.notes={habits:{},words:{},pron:{}};LS.set("notes",state.notes);b.textContent="";b.appendChild(el("p","아직 노트가 없어요.","muted"))};
+ b.appendChild(reset);
+}
+function renderHistory(){
+ const list=LS.get("history",[]),h=$("histBody");if(!list.length)return;h.textContent="";
+ list.forEach(r=>{
+  const box=el("details",null,"hist-item");const sum=el("summary");sum.style.cursor="pointer";
+  sum.textContent=new Date(r.at).toLocaleString("ko-KR",{month:"long",day:"numeric",hour:"2-digit",minute:"2-digit"})+" · "+r.school+(r.overall&&r.overall.overall!=null?" · 종합 "+r.overall.overall+"/5":"");
+  box.appendChild(sum);
+  if(r.video)box.appendChild(el("p","영상 파일: "+r.video,"muted"));
+  if(r.overall&&r.overall.verdict)box.appendChild(el("p",String(r.overall.verdict)));
+  if(r.overall&&Array.isArray(r.overall.top3)&&r.overall.top3.length){const ul=el("ul");r.overall.top3.forEach(t=>ul.appendChild(el("li",String(t))));box.appendChild(ul)}
+  (r.items||[]).forEach(it=>{const d=el("div");d.style.margin="10px 0";d.appendChild(el("p",(it.by||"")+(it.extra?" · 추가 질문":" · 공통 질문")+(r.video?" · 영상 "+fmt(it.at||0):""),"muted"));const q=el("p",it.q);q.style.fontWeight="600";d.appendChild(q);d.appendChild(el("p","내 답: "+it.answer,"muted"));if(it.one_line)d.appendChild(el("p","평가: "+it.one_line));if(it.model)d.appendChild(el("div",it.model,"model"));box.appendChild(d)});
+  h.appendChild(box);
+ });
+}
+$("exportBtn").onclick=()=>{const data={history:LS.get("history",[]),notes:state.notes,exportedAt:new Date().toISOString()};const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,1)],{type:"application/json"}));a.download="interview_backup_"+new Date().toISOString().slice(0,10)+".json";a.click()};
+$("importFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(Array.isArray(d.history)){const cur=LS.get("history",[]);const seen=new Set(cur.map(x=>x.at));LS.set("history",cur.concat(d.history.filter(x=>!seen.has(x.at))).sort((a,b)=>b.at-a.at).slice(0,40))}if(d.notes&&d.notes.habits){state.notes=d.notes;LS.set("notes",d.notes)}renderHistory();renderNotes();$("backupMsg").textContent="불러왔어요."}catch(err){$("backupMsg").textContent="백업 파일을 읽지 못했어요."}e.target.value=""};
+
+// ---------- init ----------
+loadCfg();renderDocTabs();fillDocs();docsStatus();renderNotes();renderHistory();
+})();
