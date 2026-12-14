@@ -83,9 +83,11 @@ async function fileText(f){
  if(/\.pdf$/i.test(f.name)){const lib=await loadPdfjs();const doc=await lib.getDocument({data:await f.arrayBuffer()}).promise;let out=[];for(let i=1;i<=doc.numPages;i++){const p=await doc.getPage(i);const c=await p.getTextContent();let line="",lastY=null;c.items.forEach(it=>{const y=it.transform[5];if(lastY!==null&&Math.abs(y-lastY)>2){out.push(line);line=""}line+=it.str;lastY=y});out.push(line);out.push("")}return out.join("\n").replace(/\n{3,}/g,"\n\n").trim()}
  return await f.text();
 }
-[["sopFile","sopBox"],["wsFile","wsBox"],["cvFile","cvBox"]].forEach(([f,b])=>{$(f).onchange=async e=>{const file=e.target.files[0];if(!file)return;$("docsMsg").textContent="파일에서 글자를 뽑는 중…";try{$(b).value=await fileText(file);$("docsMsg").textContent="불러왔어요. \"이 학교 자료 저장\"을 눌러 주세요."}catch(err){$("docsMsg").textContent="파일을 읽지 못했어요. 글을 직접 붙여 넣어 주세요."}e.target.value=""}});
+[["sopFile","sopBox"],["wsFile","wsBox"],["cvFile","cvBox"]].forEach(([f,b])=>{$(f).onchange=async e=>{const files=[...e.target.files];if(!files.length)return;$("docsMsg").textContent="파일에서 글자를 뽑는 중…";
+ try{const parts=[];for(const file of files){const t=await fileText(file);parts.push(files.length>1?"=== "+file.name.replace(/\.[^.]+$/,"")+" ===\n"+t:t)}$(b).value=parts.join("\n\n");$("docsMsg").textContent=files.length+"개 파일을 불러왔어요. \"이 학교 자료 저장\"을 눌러 주세요."}
+ catch(err){$("docsMsg").textContent="파일을 읽지 못했어요. 글을 직접 붙여 넣어 주세요."}e.target.value=""}});
 
-function materials(d,s){return `STATEMENT OF PURPOSE (${s}):\n"""${d.sop||"(not provided)"}"""\n\nWRITING SAMPLE(S) SUBMITTED TO ${s}:\n"""${d.ws||"(not provided)"}"""\n\nCV:\n"""${d.cv||"(not provided)"}"""\n\nAPPLICANT'S CONTEXT NOTES (Korean):\n"""${d.note||""}"""\n\nPROGRAM FACULTY AND THEIR RESEARCH (from official pages):\n"""${CTX.FACULTY[s]||""}"""\n\nPROGRAM CURRICULUM AND MILESTONES (official handbook):\n"""${CTX.CURRIC[s]||""}"""`}
+function materials(d,s){return `STATEMENT OF PURPOSE (${s}):\n"""${d.sop||"(not provided)"}"""\n\nWRITING SAMPLE(S) SUBMITTED TO ${s} (may contain more than one, each headed by its file name):\n"""${d.ws||"(not provided)"}"""\n\nCV:\n"""${d.cv||"(not provided)"}"""\n\nAPPLICANT'S CONTEXT NOTES (Korean):\n"""${d.note||""}"""\n\nPROGRAM FACULTY AND THEIR RESEARCH (from official pages):\n"""${CTX.FACULTY[s]||""}"""\n\nPROGRAM CURRICULUM AND MILESTONES (official handbook):\n"""${CTX.CURRIC[s]||""}"""`}
 
 // ---------- step 1, 2 ----------
 function show(ids){["step1","step2","step3","summary"].forEach(i=>$(i).classList.toggle("hidden",!ids.includes(i)))}
