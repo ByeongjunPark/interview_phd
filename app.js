@@ -48,8 +48,9 @@ function renderPanel(box,s,active){box.textContent="";PANELS[s].forEach((p,i)=>{
 const state={school:null,queue:[],idx:0,log:[],current:null,phase:"idle",inInterview:false,timerId:null,t0:0,stream:null,rec:null,chunks:[],recStartAt:0,recog:null,notes:LS.get("notes",{habits:{},words:{},pron:{}}),docTab:"FSU",voices:[],extrasP:null,ending:false};
 
 // ---------- settings ----------
-function cfg(){return LS.get("cfg",{key:"",model:"solar-pro4",proxy:"",name:""})}
-function loadCfg(){const c=cfg();$("apiKey").value=c.key||"";$("model").value=c.model||"solar-pro4";$("proxyUrl").value=c.proxy||"";$("myName").value=c.name||"";$("keyState").textContent=c.key?"· 저장됨":"· 아직 없음";if(!c.key)$("keyBox").open=true}
+const MODELS=["solar-pro-4","solar-mini-4-5"];
+function cfg(){const c=LS.get("cfg",{key:"",model:"solar-pro-4",proxy:"",name:""});if(!MODELS.includes(c.model))c.model=/mini/.test(c.model||"")?"solar-mini-4-5":"solar-pro-4";return c}
+function loadCfg(){const c=cfg();$("apiKey").value=c.key||"";$("model").value=c.model;$("proxyUrl").value=c.proxy||"";$("myName").value=c.name||"";$("keyState").textContent=c.key?"· 저장됨":"· 아직 없음";if(!c.key)$("keyBox").open=true}
 $("saveKey").onclick=()=>{LS.set("cfg",{key:$("apiKey").value.trim(),model:$("model").value,proxy:$("proxyUrl").value.trim(),name:$("myName").value.trim()});loadCfg();$("keyMsg").textContent="저장했어요."};
 $("testKey").onclick=async()=>{$("saveKey").onclick();$("keyMsg").className="muted";$("keyMsg").textContent="확인하는 중…";
  try{const t=await solar("Reply with the single word OK.",{max_tokens:5});$("keyMsg").className="ok";$("keyMsg").textContent="연결됐어요 ("+t.trim().slice(0,20)+")"}
@@ -57,7 +58,7 @@ $("testKey").onclick=async()=>{$("saveKey").onclick();$("keyMsg").className="mut
 
 async function solar(prompt,opt){
  const c=cfg();if(!c.key)throw new Error("Upstage API 키가 없어요. 맨 위 준비물에서 넣어 주세요.");
- const payload=Object.assign({model:c.model||"solar-pro4",messages:[{role:"user",content:prompt}],temperature:0.6},opt||{});
+ const payload=Object.assign({model:c.model,messages:[{role:"user",content:prompt}],temperature:0.6},opt||{});
  let r;
  try{
   if(c.proxy){r=await fetch(c.proxy,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:c.key,payload})})}
@@ -286,7 +287,7 @@ Return ONLY JSON:
 "habits":[{"pattern":"짧은 이름의 말버릇","example":"답변 속 짧은 인용","fix":"대신 이렇게"}],
 "pron_suspects":[{"heard":"받아쓰기에 이상하게 찍힌 단어","likely":"원래 말하려던 단어","tip":"한국어 화자가 흔히 틀리는 발음 요령 한 줄"}],
 "model_answer":"An improved English answer that fits in about 90 to 110 seconds of speech (about 180 to 220 words), in the applicant's voice, using only facts from the documents and the answer. No em dashes."}`;
- try{entry.fb=parseJSON(await solar(prompt,{temperature:0.3}))}catch(e){entry.err="이 답변은 평가하지 못했어요. ("+e.message+")"}
+ try{entry.fb=parseJSON(await solar(prompt,{temperature:0.3,response_format:{type:"json_object"}}))}catch(e){entry.err="이 답변은 평가하지 못했어요. ("+e.message+")"}
 }
 function scoreGrid(scores,suffix){const sc=el("div",null,"scores");Object.keys(SCORE_NAMES).forEach(k=>{const v=scores&&scores[k];if(v==null||isNaN(+v))return;const b=el("div",null,"score");const n=el("div",(+v).toFixed(+v%1?1:0)+" / 5","n");n.style.color=v>=4?"var(--good)":v>=3?"var(--warn)":"var(--bad)";b.appendChild(n);b.appendChild(el("div",SCORE_NAMES[k]+(suffix||""),"t"));sc.appendChild(b)});return sc}
 function renderFeedback(body,fb,entry){
@@ -326,7 +327,7 @@ ${transcript}
 
 Evaluate the interview as a whole, in Korean, direct and specific, no filler. In "patterns", say how the standard answers held together as one story and how the applicant handled the additional questions. Return ONLY JSON:
 {"overall":1-5,"verdict":"실제 면접이었다면 남을 인상 2~3문장","fit":"이 학교·교수진과의 연구 핏이 답변에서 얼마나 드러났는지","consistency":"답변들이 SoP·라이팅 샘플·CV와 일관됐는지, 어긋난 곳","time":"2분 시간 관리 평가","patterns":["답변 전반에 반복된 강점이나 약점"],"top3":["다음 연습 전에 고칠 3가지"],"questions_to_ask":["Two or three good questions the applicant could ask the panel at the end, in English, each naming the professor it is for"]}`;
-  try{overall=parseJSON(await solar(prompt,{temperature:0.3}))}catch(e){}
+  try{overall=parseJSON(await solar(prompt,{temperature:0.3,response_format:{type:"json_object"}}))}catch(e){}
  }
  body.textContent="";
  if(!cfg().key)body.appendChild(el("p","Upstage API 키가 없어 평가 없이 기록만 남겨요.","muted"));

@@ -10,7 +10,7 @@ FSU · IUB · PSU 교육공학 박사과정 면접을 연습하는 페이지입�
 
 ## 준비
 - Chrome에서 여세요. 받아쓰기는 Chrome의 음성 인식을 씁니다.
-- Upstage API 키: https://console.upstage.ai 에서 발급
+- Upstage API 키: https://console.upstage.ai 에서 발급. 모델은 solar-pro-4(기본) 또는 solar-mini-4-5
 - 맨 위 "내 자료"에 학교별 SoP, 라이팅 샘플, CV를 PDF나 글로 넣으세요.
 
 ## 개인정보
