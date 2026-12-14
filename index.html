@@ -26,8 +26,11 @@
 <div class="label">모델: solar-pro-4 고정</div>
 <div class="label">내 이름 (면접관이 부를 이름, 영어)</div>
 <input type="text" id="myName" placeholder="e.g. Jane Kim">
-<div class="label">프록시 주소 (보통은 비워 두세요. "연결 확인"이 막히면 README의 Apps Script 주소를 넣어요)</div>
+<div class="label">구글 시트 DB 주소 (Apps Script 웹 앱 /exec 주소, README 참고)</div>
 <input type="text" id="proxyUrl" placeholder="https://script.google.com/macros/s/.../exec">
+<div class="label">DB 비밀번호 (Apps Script의 TOKEN과 같게)</div>
+<input type="password" id="dbToken" placeholder="Code.gs에 적은 TOKEN">
+<div class="muted" id="dbMsg" style="margin-top:6px"></div>
 <div class="row" style="margin-top:10px"><button class="btn" id="saveKey">저장</button><button class="btn" id="testKey">연결 확인</button><span id="keyMsg" class="muted"></span></div>
 </details>
 <details id="docsBox" style="margin-top:10px">

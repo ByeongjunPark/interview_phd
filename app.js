@@ -49,21 +49,38 @@ const state={school:null,queue:[],idx:0,log:[],current:null,phase:"idle",inInter
 
 // ---------- settings ----------
 const MODEL="solar-pro-4";
-function cfg(){return LS.get("cfg",{key:"",proxy:"",name:""})}
-function loadCfg(){const c=cfg();$("apiKey").value=c.key||"";$("proxyUrl").value=c.proxy||"";$("myName").value=c.name||"";$("keyState").textContent=c.key?"· 저장됨":"· 아직 없음";if(!c.key)$("keyBox").open=true}
-$("saveKey").onclick=()=>{LS.set("cfg",{key:$("apiKey").value.trim(),proxy:$("proxyUrl").value.trim(),name:$("myName").value.trim()});loadCfg();$("keyMsg").textContent="저장했어요."};
+function cfg(){return LS.get("cfg",{key:"",proxy:"",name:"",token:""})}
+function loadCfg(){const c=cfg();$("apiKey").value=c.key||"";$("proxyUrl").value=c.proxy||"";$("myName").value=c.name||"";$("dbToken").value=c.token||"";$("keyState").textContent=c.key?"· 저장됨":"· 아직 없음";if(!c.key)$("keyBox").open=true}
+$("saveKey").onclick=()=>{LS.set("cfg",{key:$("apiKey").value.trim(),proxy:$("proxyUrl").value.trim(),name:$("myName").value.trim(),token:$("dbToken").value.trim()});loadCfg();$("keyMsg").textContent="저장했어요."};
 $("testKey").onclick=async()=>{$("saveKey").onclick();$("keyMsg").className="muted";$("keyMsg").textContent="확인하는 중…";
  try{const t=await solar("Reply with the single word OK.",{max_tokens:5});$("keyMsg").className="ok";$("keyMsg").textContent="연결됐어요 ("+t.trim().slice(0,20)+")"}
- catch(e){$("keyMsg").className="err";$("keyMsg").textContent=e.message}};
+ catch(e){$("keyMsg").className="err";$("keyMsg").textContent=e.message}
+ if(dbOn()){dbMsg("DB 확인하는 중…");try{await db("ping");dbMsg("구글 시트 DB 연결됐어요.");dbLoad()}catch(e){dbMsg(e.message,true)}}};
+
+// ---------- Google Sheets DB (Apps Script) ----------
+function dbOn(){const c=cfg();return !!(c.proxy&&c.token)}
+function dbMsg(t,bad){const m=$("dbMsg");m.textContent=t;m.className=bad?"err":"muted"}
+async function db(action,data){const c=cfg();if(!c.proxy||!c.token)throw new Error("DB 주소와 비밀번호를 넣어 주세요.");
+ let r;try{r=await fetch(c.proxy,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({token:c.token,action},data||{}))})}catch(e){throw new Error("구글 시트 DB에 연결하지 못했어요. 주소와 배포 권한(모든 사용자)을 확인해 주세요.")}
+ let j;try{j=JSON.parse(await r.text())}catch(e){throw new Error("DB 응답을 읽지 못했어요. 웹 앱으로 배포했는지 확인해 주세요.")}
+ if(j.error)throw new Error("DB: "+j.error.message);return j}
+async function dbLoad(){if(!dbOn())return;try{const j=await db("load");
+  if(Array.isArray(j.history)&&j.history.length){const cur=LS.get("history",[]);const seen=new Set(cur.map(x=>x.at));const add=j.history.filter(x=>!seen.has(x.at)).map(slimRec);if(add.length){const m=cur.concat(add).sort((a,b)=>b.at-a.at);let n=40;while(n>0&&!LS.set("history",m.slice(0,n)))n-=5;renderHistory()}}
+  if(j.notes&&j.notes.habits){const tot=n=>["habits","words","pron"].reduce((t,k)=>t+Object.values((n&&n[k])||{}).reduce((u,x)=>u+(x.count||0),0),0);if(tot(j.notes)>=tot(state.notes)){state.notes=j.notes;LS.set("notes",j.notes);renderNotes()}}
+  if(j.docs&&typeof j.docs==="object"){const cur=LS.get("docs",{});let ch=false;["FSU","IUB","PSU"].forEach(s=>{const r=j.docs[s];if(!r)return;const d=cur[s]||(cur[s]={});["sop","ws","note"].forEach(f=>{if(!d[f]&&r[f]){d[f]=r[f];if(r[f+"Info"])d[f+"Info"]=r[f+"Info"];ch=true}})});if(!cur.CV&&j.docs.CV){cur.CV=j.docs.CV;cur.CVinfo=j.docs.CVinfo;ch=true}if(ch){LS.set("docs",cur);fillDocs();docsStatus()}}
+  dbMsg("구글 시트 DB와 맞췄어요 (기록 "+((j.history||[]).length)+"회).")}catch(e){dbMsg(e.message,true)}}
+let docsTimer=null;
+function dbDocs(){if(!dbOn())return;clearTimeout(docsTimer);docsTimer=setTimeout(async()=>{try{await db("saveDocs",{docs:LS.get("docs",{})});dbMsg("자료를 구글 시트에 저장했어요.")}catch(e){dbMsg(e.message,true)}},800)}
+function slimRec(r){return Object.assign({},r,{items:(r.items||[]).map(it=>{const o=Object.assign({},it);if(o.fb){o.one_line=o.one_line||o.fb.one_line||"";o.scores=o.scores||o.fb.scores||null;o.model=o.model||o.fb.model_answer||"";delete o.fb}return o})})}
 
 async function solar(prompt,opt){
  const c=cfg();if(!c.key)throw new Error("Upstage API 키가 없어요. 맨 위 준비물에서 넣어 주세요.");
  const payload=Object.assign({model:MODEL,messages:[{role:"user",content:prompt}],temperature:0.6},opt||{});
  let r;
  try{
-  if(c.proxy){r=await fetch(c.proxy,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:c.key,payload})})}
-  else{r=await fetch("https://api.upstage.ai/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+c.key},body:JSON.stringify(payload)})}
- }catch(e){throw new Error(c.proxy?"프록시에 연결하지 못했어요. 주소와 배포 권한(모든 사용자)을 확인해 주세요.":"브라우저에서 Upstage로 바로 연결이 막혔어요. README대로 Apps Script 프록시를 만들어 주소를 넣어 주세요.")}
+  try{r=await fetch("https://api.upstage.ai/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+c.key},body:JSON.stringify(payload)})}
+  catch(e){if(!c.proxy)throw e;r=await fetch(c.proxy,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:c.key,payload})})}
+ }catch(e){throw new Error(c.proxy?"Upstage에도, 구글 시트 DB 중계에도 연결하지 못했어요.":"브라우저에서 Upstage로 바로 연결이 막혔어요. README대로 구글 시트 DB(Apps Script)를 만들어 주소를 넣어 주세요.")}
  const txt=await r.text();let j;try{j=JSON.parse(txt)}catch(e){throw new Error("응답을 읽지 못했어요: "+txt.slice(0,120))}
  if(j.error)throw new Error("Upstage 오류: "+(j.error.message||JSON.stringify(j.error)).slice(0,160));
  if(!r.ok)throw new Error("Upstage 오류 "+r.status);
@@ -79,16 +96,16 @@ function fillDocs(){const all=LS.get("docs",{}),d=all[state.docTab]||{};$("sopBo
  $("sopInfo").textContent=info(d.sopInfo);$("wsInfo").textContent=info(d.wsInfo);$("cvInfo").textContent=info(all.CVinfo);$("docsMsg").textContent=""}
 function docsStatus(){const all=LS.get("docs",{});const ok=["FSU","IUB","PSU"].filter(s=>all[s]&&all[s].sop);$("docsState").textContent=ok.length?"· SoP 있음: "+ok.join(", ")+(all.CV?" · CV 있음":" · CV 없음"):"· 아직 없음";if(!ok.length)$("docsBox").open=true}
 function saveField(field,text,meta){const all=LS.get("docs",{});if(field==="cv"){all.CV=text;all.CVinfo=meta}else{const d=all[state.docTab]||(all[state.docTab]={});d[field]=text;d[field+"Info"]=meta}return LS.set("docs",all)}
-$("saveDocs").onclick=()=>{const all=LS.get("docs",{});const d=all[state.docTab]||(all[state.docTab]={});d.note=$("noteBox").value;$("docsMsg").textContent=LS.set("docs",all)?"메모를 저장했어요.":"저장하지 못했어요.";docsStatus()};
+$("saveDocs").onclick=()=>{const all=LS.get("docs",{});const d=all[state.docTab]||(all[state.docTab]={});d.note=$("noteBox").value;$("docsMsg").textContent=LS.set("docs",all)?"메모를 저장했어요.":"저장하지 못했어요.";docsStatus();dbDocs()};
 async function b64(f){const buf=new Uint8Array(await f.arrayBuffer());let bin="";for(let i=0;i<buf.length;i+=0x8000)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+0x8000));return btoa(bin)}
 // PDF는 Upstage Document Parse로만 읽음
 async function upstageParse(f){
  const c=cfg();if(!c.key)throw new Error("Upstage API 키를 먼저 저장해 주세요.");
  let j;
  try{
-  if(c.proxy){const r=await fetch(c.proxy,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:c.key,parse:{name:f.name,b64:await b64(f)}})});j=await r.json()}
-  else{const fd=new FormData();fd.append("document",f);fd.append("model","document-parse");fd.append("ocr","auto");fd.append("output_formats",'["text"]');const r=await fetch("https://api.upstage.ai/v1/document-digitization",{method:"POST",headers:{"Authorization":"Bearer "+c.key},body:fd});j=await r.json()}
- }catch(e){throw new Error(c.proxy?"프록시에 연결하지 못했어요.":"브라우저에서 Upstage로 바로 연결이 막혔어요. 프록시 주소가 필요해요.")}
+  try{const fd=new FormData();fd.append("document",f);fd.append("model","document-parse");fd.append("ocr","auto");fd.append("output_formats",'["text"]');const r=await fetch("https://api.upstage.ai/v1/document-digitization",{method:"POST",headers:{"Authorization":"Bearer "+c.key},body:fd});j=await r.json()}
+  catch(e){if(!c.proxy)throw e;const r=await fetch(c.proxy,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:c.key,parse:{name:f.name,b64:await b64(f)}})});j=await r.json()}
+ }catch(e){throw new Error(c.proxy?"Upstage에도, 구글 시트 DB 중계에도 연결하지 못했어요.":"브라우저에서 Upstage로 바로 연결이 막혔어요. 구글 시트 DB 주소가 필요해요.")}
  if(j.error)throw new Error("Upstage: "+(j.error.message||JSON.stringify(j.error)).slice(0,160));
  const ct=j.content||{};let t=(ct.text||ct.markdown||"").trim();
  if(!t)t=(j.elements||[]).map(e=>(e.content&&(e.content.text||e.content.markdown))||"").join("\n").trim();
@@ -101,7 +118,7 @@ async function upstageParse(f){
  for(const file of files){$("docsMsg").textContent=file.name+" 읽는 중… (20쪽이면 20~40초)";
   try{const r=await upstageParse(file);parts.push(files.length>1?"=== "+file.name.replace(/\.[^.]+$/,"")+" ===\n"+r.text:r.text);meta.push({name:file.name,pages:r.pages,chars:r.text.length})}
   catch(err){$("docsMsg").textContent=file.name+"을 못 읽었어요. "+err.message;return}}
- const ok=saveField(field,parts.join("\n\n"),meta);
+ const ok=saveField(field,parts.join("\n\n"),meta);dbDocs();
  $("docsMsg").textContent=ok?"다 읽고 저장했어요.":"읽었지만 브라우저 저장 공간이 부족해 저장하지 못했어요.";fillDocs();docsStatus()}});
 
 function materials(d,s){return `STATEMENT OF PURPOSE (${s}):\n"""${d.sop||"(not provided)"}"""\n\nWRITING SAMPLE(S) SUBMITTED TO ${s} (may contain more than one, each headed by its file name):\n"""${d.ws||"(not provided)"}"""\n\nCV:\n"""${d.cv||"(not provided)"}"""\n\nAPPLICANT'S CONTEXT NOTES (Korean):\n"""${d.note||""}"""\n\nPROGRAM FACULTY AND THEIR RESEARCH (from official pages):\n"""${CTX.FACULTY[s]||""}"""\n\nPROGRAM CURRICULUM AND MILESTONES (official handbook):\n"""${CTX.CURRIC[s]||""}"""`}
@@ -369,6 +386,7 @@ Evaluate the interview as a whole, in Korean, direct and specific, no filler. In
  mergeNotes(state.log);
  const rec={at:stamp.getTime(),school:state.school,video:video&&video.size?fname:"",items:state.log.map(x=>({q:x.q,ko:x.ko,by:"Dr. "+PANELS[state.school][x.by||0].n,extra:!!x.extra,answer:x.answer,secs:x.secs,at:x.at,one_line:x.fb?x.fb.one_line||"":"",scores:x.fb?x.fb.scores||null:null,model:x.fb?x.fb.model_answer||"":""})),overall:overall||null};
  const h=LS.get("history",[]);h.unshift(rec);while(h.length&&!LS.set("history",h.slice(0,40)))h.pop();renderHistory();
+ if(dbOn()){const full=Object.assign({},rec,{items:state.log.map((x,i)=>Object.assign({},rec.items[i],{fb:x.fb||null}))});dbMsg("구글 시트에 저장하는 중…");db("saveRecord",{record:full,notes:state.notes}).then(()=>dbMsg("이번 면접을 구글 시트에 저장했어요.")).catch(e=>dbMsg(e.message,true))}
 }
 $("againBtn").onclick=()=>pickSchool(state.school);
 $("otherBtn").onclick=()=>{show(["step1"]);window.scrollTo({top:0,behavior:"smooth"})};
@@ -394,7 +412,7 @@ function renderNotes(){
  b.textContent="";
  groups.forEach(([t,obj,f])=>{const arr=Object.values(obj).sort((a,c)=>c.count-a.count);if(!arr.length)return;b.appendChild(el("h4",t));const ul=el("ul");arr.slice(0,15).forEach(x=>ul.appendChild(el("li",f(x))));b.appendChild(ul)});
  const reset=el("button","노트 비우기","btn");reset.style.marginTop="10px";
- reset.onclick=()=>{if(!reset.dataset.arm){reset.dataset.arm="1";reset.textContent="한 번 더 누르면 모두 지워져요";return}state.notes={habits:{},words:{},pron:{}};LS.set("notes",state.notes);b.textContent="";b.appendChild(el("p","아직 노트가 없어요.","muted"))};
+ reset.onclick=()=>{if(!reset.dataset.arm){reset.dataset.arm="1";reset.textContent="한 번 더 누르면 모두 지워져요";return}state.notes={habits:{},words:{},pron:{}};LS.set("notes",state.notes);if(dbOn())db("saveNotes",{notes:state.notes}).catch(e=>dbMsg(e.message,true));b.textContent="";b.appendChild(el("p","아직 노트가 없어요.","muted"))};
  b.appendChild(reset);
 }
 function renderHistory(){
@@ -414,5 +432,5 @@ $("exportBtn").onclick=()=>{const data={history:LS.get("history",[]),notes:state
 $("importFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(Array.isArray(d.history)){const cur=LS.get("history",[]);const seen=new Set(cur.map(x=>x.at));LS.set("history",cur.concat(d.history.filter(x=>!seen.has(x.at))).sort((a,b)=>b.at-a.at).slice(0,40))}if(d.notes&&d.notes.habits){state.notes=d.notes;LS.set("notes",d.notes)}renderHistory();renderNotes();$("backupMsg").textContent="불러왔어요."}catch(err){$("backupMsg").textContent="백업 파일을 읽지 못했어요."}e.target.value=""};
 
 // ---------- init ----------
-loadCfg();renderDocTabs();fillDocs();docsStatus();renderNotes();renderHistory();
+loadCfg();renderDocTabs();fillDocs();docsStatus();renderNotes();renderHistory();dbLoad();
 })();
