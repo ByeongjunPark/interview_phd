@@ -74,34 +74,35 @@ function parseJSON(t){t=String(t).replace(/```json|```/g,"");const m=t.match(/[\
 // ---------- my documents ----------
 function docsFor(s){const all=LS.get("docs",{});const d=all[s]||{};return {sop:d.sop||"",ws:d.ws||"",cv:all.CV||"",note:d.note||""}}
 function renderDocTabs(){const t=$("docTabs");t.textContent="";["FSU","IUB","PSU"].forEach(s=>{const b=el("button",s,"tab"+(s===state.docTab?" on":""));b.onclick=()=>{state.docTab=s;renderDocTabs();fillDocs()};t.appendChild(b)})}
-function fillDocs(){const d=docsFor(state.docTab);$("sopBox").value=d.sop;$("wsBox").value=d.ws;$("cvBox").value=d.cv;$("noteBox").value=d.note;$("docsMsg").textContent=""}
+function info(x){return x&&x.length?x.map(f=>f.name+" · "+f.pages+"쪽 · "+f.chars.toLocaleString()+"자 읽음").join(" / "):"없음"}
+function fillDocs(){const all=LS.get("docs",{}),d=all[state.docTab]||{};$("sopBox").value=d.sop||"";$("wsBox").value=d.ws||"";$("cvBox").value=all.CV||"";$("noteBox").value=d.note||"";
+ $("sopInfo").textContent=info(d.sopInfo);$("wsInfo").textContent=info(d.wsInfo);$("cvInfo").textContent=info(all.CVinfo);$("docsMsg").textContent=""}
 function docsStatus(){const all=LS.get("docs",{});const ok=["FSU","IUB","PSU"].filter(s=>all[s]&&all[s].sop);$("docsState").textContent=ok.length?"· SoP 있음: "+ok.join(", ")+(all.CV?" · CV 있음":" · CV 없음"):"· 아직 없음";if(!ok.length)$("docsBox").open=true}
-$("saveDocs").onclick=()=>{const all=LS.get("docs",{});all[state.docTab]={sop:$("sopBox").value,ws:$("wsBox").value,note:$("noteBox").value};all.CV=$("cvBox").value;$("docsMsg").textContent=LS.set("docs",all)?state.docTab+" 자료를 저장했어요.":"저장하지 못했어요 (브라우저 저장 공간 부족).";docsStatus()};
-let pdfjs=null;
-const PDFJS="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
-async function loadPdfjs(){if(pdfjs)return pdfjs;await new Promise((res,rej)=>{const s=document.createElement("script");s.src=PDFJS+"pdf.min.js";s.onload=res;s.onerror=rej;document.head.appendChild(s)});pdfjs=window.pdfjsLib;pdfjs.GlobalWorkerOptions.workerSrc=PDFJS+"pdf.worker.min.js";return pdfjs}
-// 1순위: Upstage Document Parse (PDF를 통째로 읽음)
+function saveField(field,text,meta){const all=LS.get("docs",{});if(field==="cv"){all.CV=text;all.CVinfo=meta}else{const d=all[state.docTab]||(all[state.docTab]={});d[field]=text;d[field+"Info"]=meta}return LS.set("docs",all)}
+$("saveDocs").onclick=()=>{const all=LS.get("docs",{});const d=all[state.docTab]||(all[state.docTab]={});d.note=$("noteBox").value;$("docsMsg").textContent=LS.set("docs",all)?"메모를 저장했어요.":"저장하지 못했어요.";docsStatus()};
+async function b64(f){const buf=new Uint8Array(await f.arrayBuffer());let bin="";for(let i=0;i<buf.length;i+=0x8000)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+0x8000));return btoa(bin)}
+// PDF는 Upstage Document Parse로만 읽음
 async function upstageParse(f){
- const c=cfg();if(!c.key)throw new Error("no key");
- const fd=new FormData();fd.append("document",f);fd.append("model","document-parse");fd.append("ocr","auto");fd.append("output_formats",'["markdown","text"]');
- const r=await fetch("https://api.upstage.ai/v1/document-digitization",{method:"POST",headers:{"Authorization":"Bearer "+c.key},body:fd});
- const j=await r.json();if(!r.ok||j.error)throw new Error((j.error&&j.error.message)||("HTTP "+r.status));
- const ct=j.content||{};const t=(ct.markdown||ct.text||"").trim()||(j.elements||[]).map(e=>(e.content&&(e.content.markdown||e.content.text))||"").join("\n").trim();
- if(!t)throw new Error("empty");return t;
+ const c=cfg();if(!c.key)throw new Error("Upstage API 키를 먼저 저장해 주세요.");
+ let j;
+ try{
+  if(c.proxy){const r=await fetch(c.proxy,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:c.key,parse:{name:f.name,b64:await b64(f)}})});j=await r.json()}
+  else{const fd=new FormData();fd.append("document",f);fd.append("model","document-parse");fd.append("ocr","auto");fd.append("output_formats",'["text"]');const r=await fetch("https://api.upstage.ai/v1/document-digitization",{method:"POST",headers:{"Authorization":"Bearer "+c.key},body:fd});j=await r.json()}
+ }catch(e){throw new Error(c.proxy?"프록시에 연결하지 못했어요.":"브라우저에서 Upstage로 바로 연결이 막혔어요. 프록시 주소가 필요해요.")}
+ if(j.error)throw new Error("Upstage: "+(j.error.message||JSON.stringify(j.error)).slice(0,160));
+ const ct=j.content||{};let t=(ct.text||ct.markdown||"").trim();
+ if(!t)t=(j.elements||[]).map(e=>(e.content&&(e.content.text||e.content.markdown))||"").join("\n").trim();
+ if(!t)throw new Error("Upstage가 글자를 돌려주지 않았어요.");
+ const pages=(j.usage&&j.usage.pages)||(j.elements||[]).reduce((m,e)=>Math.max(m,e.page||0),0)||"?";
+ return {text:t,pages};
 }
-// 2순위: 브라우저 안에서 pdf.js (한글 폰트용 cMap 포함)
-async function pdfjsText(f){const lib=await loadPdfjs();const doc=await lib.getDocument({data:await f.arrayBuffer(),cMapUrl:PDFJS+"cmaps/",cMapPacked:true,standardFontDataUrl:PDFJS+"standard_fonts/"}).promise;const out=[];
- for(let i=1;i<=doc.numPages;i++){const p=await doc.getPage(i);const c=await p.getTextContent();let line="";c.items.forEach(it=>{line+=it.str;if(it.hasEOL){out.push(line);line=""}});out.push(line);out.push("")}
- return {text:out.join("\n").replace(/[ \t]+\n/g,"\n").replace(/\n{3,}/g,"\n\n").trim(),pages:doc.numPages};}
-async function fileText(f){
- if(!/\.pdf$/i.test(f.name))return {text:await f.text(),how:"글"};
- let up=null,why="";try{up=await upstageParse(f)}catch(e){why=e.message==="Failed to fetch"?"Upstage 연결 막힘":e.message}
- if(up)return {text:up,how:"Upstage Document Parse"};
- const r=await pdfjsText(f);return {text:r.text,how:"브라우저 추출 "+r.pages+"쪽 (Upstage 실패: "+why+")"};
-}
-[["sopFile","sopBox"],["wsFile","wsBox"],["cvFile","cvBox"]].forEach(([f,b])=>{$(f).onchange=async e=>{const files=[...e.target.files];if(!files.length)return;$("docsMsg").textContent="파일에서 글자를 뽑는 중…";
- try{const parts=[],hows=[];for(const file of files){$("docsMsg").textContent=file.name+" 읽는 중…";const r=await fileText(file);hows.push(file.name+": "+r.text.length.toLocaleString()+"자, "+r.how);parts.push(files.length>1?"=== "+file.name.replace(/\.[^.]+$/,"")+" ===\n"+r.text:r.text)}$(b).value=parts.join("\n\n");$("docsMsg").textContent=hows.join(" · ")+". 아래 칸에서 내용을 확인하고 \"이 학교 자료 저장\"을 눌러 주세요."}
- catch(err){$("docsMsg").textContent="파일을 읽지 못했어요. 글을 직접 붙여 넣어 주세요."}e.target.value=""}});
+[["sopFile","sop"],["wsFile","ws"],["cvFile","cv"]].forEach(([fid,field])=>{$(fid).onchange=async e=>{const files=[...e.target.files];e.target.value="";if(!files.length)return;
+ const parts=[],meta=[];
+ for(const file of files){$("docsMsg").textContent=file.name+" 읽는 중… (20쪽이면 20~40초)";
+  try{const r=await upstageParse(file);parts.push(files.length>1?"=== "+file.name.replace(/\.[^.]+$/,"")+" ===\n"+r.text:r.text);meta.push({name:file.name,pages:r.pages,chars:r.text.length})}
+  catch(err){$("docsMsg").textContent=file.name+"을 못 읽었어요. "+err.message;return}}
+ const ok=saveField(field,parts.join("\n\n"),meta);
+ $("docsMsg").textContent=ok?"다 읽고 저장했어요.":"읽었지만 브라우저 저장 공간이 부족해 저장하지 못했어요.";fillDocs();docsStatus()}});
 
 function materials(d,s){return `STATEMENT OF PURPOSE (${s}):\n"""${d.sop||"(not provided)"}"""\n\nWRITING SAMPLE(S) SUBMITTED TO ${s} (may contain more than one, each headed by its file name):\n"""${d.ws||"(not provided)"}"""\n\nCV:\n"""${d.cv||"(not provided)"}"""\n\nAPPLICANT'S CONTEXT NOTES (Korean):\n"""${d.note||""}"""\n\nPROGRAM FACULTY AND THEIR RESEARCH (from official pages):\n"""${CTX.FACULTY[s]||""}"""\n\nPROGRAM CURRICULUM AND MILESTONES (official handbook):\n"""${CTX.CURRIC[s]||""}"""`}
 

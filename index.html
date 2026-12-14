@@ -33,16 +33,17 @@
 <details id="docsBox" style="margin-top:10px">
 <summary style="cursor:pointer">내 자료 (학교별 SoP·라이팅 샘플·CV) <span id="docsState" class="muted"></span></summary>
 <div class="tabs" id="docTabs"></div>
-<p class="muted" style="margin:4px 0">PDF나 txt 파일을 고르면 글자를 뽑아 칸에 넣어요. 직접 붙여 넣어도 돼요.</p>
-<div class="label">SoP <input type="file" id="sopFile" accept=".pdf,.txt,.md"></div>
-<textarea id="sopBox" rows="8"></textarea>
-<div class="label">라이팅 샘플 (PDF 여러 개 한꺼번에 골라도 돼요) <input type="file" id="wsFile" accept=".pdf,.txt,.md" multiple></div>
-<textarea id="wsBox" rows="6"></textarea>
-<div class="label">CV (세 학교 공통) <input type="file" id="cvFile" accept=".pdf,.txt,.md"></div>
-<textarea id="cvBox" rows="6"></textarea>
+<p class="muted" style="margin:4px 0">PDF를 고르면 Upstage Document Parse가 전부 읽고 바로 저장해요. 학교 탭을 먼저 고르세요.</p>
+<div class="label">SoP <input type="file" id="sopFile" accept=".pdf"></div>
+<div class="muted" id="sopInfo">없음</div>
+<div class="label">라이팅 샘플 (여러 개면 Ctrl로 한꺼번에) <input type="file" id="wsFile" accept=".pdf" multiple></div>
+<div class="muted" id="wsInfo">없음</div>
+<div class="label">CV (세 학교 공통) <input type="file" id="cvFile" accept=".pdf"></div>
+<div class="muted" id="cvInfo">없음</div>
+<textarea id="sopBox" class="hidden"></textarea><textarea id="wsBox" class="hidden"></textarea><textarea id="cvBox" class="hidden"></textarea>
 <div class="label">참고 메모 (면접관 맥락, 피해야 할 말 등)</div>
 <textarea id="noteBox" rows="3"></textarea>
-<div class="row" style="margin-top:8px"><button class="btn" id="saveDocs">이 학교 자료 저장</button><span id="docsMsg" class="muted"></span></div>
+<div class="row" style="margin-top:8px"><button class="btn" id="saveDocs">메모 저장</button><span id="docsMsg" class="muted"></span></div>
 </details>
 </section>
 

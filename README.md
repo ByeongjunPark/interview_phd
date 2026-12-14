@@ -11,7 +11,7 @@ FSU · IUB · PSU 교육공학 박사과정 면접을 연습하는 페이지입�
 ## 준비
 - Chrome에서 여세요. 받아쓰기는 Chrome의 음성 인식을 씁니다.
 - Upstage API 키: https://console.upstage.ai 에서 발급. 모델은 solar-pro-4만 씁니다
-- 맨 위 "내 자료"에 학교별 SoP, 라이팅 샘플, CV를 PDF나 글로 넣으세요.
+- 맨 위 "내 자료"에 학교별 SoP, 라이팅 샘플, CV PDF를 올리세요. Upstage Document Parse가 전부 읽습니다.
 
 ## 개인정보
 API 키, SoP, CV, 기록, 교정 노트는 이 저장소에 없고, 내 브라우저의 localStorage에만 저장됩니다. 다른 컴퓨터로 옮기려면 "백업 내려받기 / 불러오기"를 쓰세요. 면접 영상은 직접 내려받아야 남습니다.
