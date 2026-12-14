@@ -78,13 +78,29 @@ function fillDocs(){const d=docsFor(state.docTab);$("sopBox").value=d.sop;$("wsB
 function docsStatus(){const all=LS.get("docs",{});const ok=["FSU","IUB","PSU"].filter(s=>all[s]&&all[s].sop);$("docsState").textContent=ok.length?"· SoP 있음: "+ok.join(", ")+(all.CV?" · CV 있음":" · CV 없음"):"· 아직 없음";if(!ok.length)$("docsBox").open=true}
 $("saveDocs").onclick=()=>{const all=LS.get("docs",{});all[state.docTab]={sop:$("sopBox").value,ws:$("wsBox").value,note:$("noteBox").value};all.CV=$("cvBox").value;$("docsMsg").textContent=LS.set("docs",all)?state.docTab+" 자료를 저장했어요.":"저장하지 못했어요 (브라우저 저장 공간 부족).";docsStatus()};
 let pdfjs=null;
-async function loadPdfjs(){if(pdfjs)return pdfjs;await new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";s.onload=res;s.onerror=rej;document.head.appendChild(s)});pdfjs=window.pdfjsLib;pdfjs.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";return pdfjs}
+const PDFJS="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+async function loadPdfjs(){if(pdfjs)return pdfjs;await new Promise((res,rej)=>{const s=document.createElement("script");s.src=PDFJS+"pdf.min.js";s.onload=res;s.onerror=rej;document.head.appendChild(s)});pdfjs=window.pdfjsLib;pdfjs.GlobalWorkerOptions.workerSrc=PDFJS+"pdf.worker.min.js";return pdfjs}
+// 1순위: Upstage Document Parse (PDF를 통째로 읽음)
+async function upstageParse(f){
+ const c=cfg();if(!c.key)throw new Error("no key");
+ const fd=new FormData();fd.append("document",f);fd.append("model","document-parse");fd.append("ocr","auto");fd.append("output_formats",'["markdown","text"]');
+ const r=await fetch("https://api.upstage.ai/v1/document-digitization",{method:"POST",headers:{"Authorization":"Bearer "+c.key},body:fd});
+ const j=await r.json();if(!r.ok||j.error)throw new Error((j.error&&j.error.message)||("HTTP "+r.status));
+ const ct=j.content||{};const t=(ct.markdown||ct.text||"").trim()||(j.elements||[]).map(e=>(e.content&&(e.content.markdown||e.content.text))||"").join("\n").trim();
+ if(!t)throw new Error("empty");return t;
+}
+// 2순위: 브라우저 안에서 pdf.js (한글 폰트용 cMap 포함)
+async function pdfjsText(f){const lib=await loadPdfjs();const doc=await lib.getDocument({data:await f.arrayBuffer(),cMapUrl:PDFJS+"cmaps/",cMapPacked:true,standardFontDataUrl:PDFJS+"standard_fonts/"}).promise;const out=[];
+ for(let i=1;i<=doc.numPages;i++){const p=await doc.getPage(i);const c=await p.getTextContent();let line="";c.items.forEach(it=>{line+=it.str;if(it.hasEOL){out.push(line);line=""}});out.push(line);out.push("")}
+ return {text:out.join("\n").replace(/[ \t]+\n/g,"\n").replace(/\n{3,}/g,"\n\n").trim(),pages:doc.numPages};}
 async function fileText(f){
- if(/\.pdf$/i.test(f.name)){const lib=await loadPdfjs();const doc=await lib.getDocument({data:await f.arrayBuffer()}).promise;let out=[];for(let i=1;i<=doc.numPages;i++){const p=await doc.getPage(i);const c=await p.getTextContent();let line="",lastY=null;c.items.forEach(it=>{const y=it.transform[5];if(lastY!==null&&Math.abs(y-lastY)>2){out.push(line);line=""}line+=it.str;lastY=y});out.push(line);out.push("")}return out.join("\n").replace(/\n{3,}/g,"\n\n").trim()}
- return await f.text();
+ if(!/\.pdf$/i.test(f.name))return {text:await f.text(),how:"글"};
+ let up=null;try{up=await upstageParse(f)}catch(e){}
+ if(up)return {text:up,how:"Upstage Document Parse"};
+ const r=await pdfjsText(f);return {text:r.text,how:"브라우저 추출 ("+r.pages+"쪽)"};
 }
 [["sopFile","sopBox"],["wsFile","wsBox"],["cvFile","cvBox"]].forEach(([f,b])=>{$(f).onchange=async e=>{const files=[...e.target.files];if(!files.length)return;$("docsMsg").textContent="파일에서 글자를 뽑는 중…";
- try{const parts=[];for(const file of files){const t=await fileText(file);parts.push(files.length>1?"=== "+file.name.replace(/\.[^.]+$/,"")+" ===\n"+t:t)}$(b).value=parts.join("\n\n");$("docsMsg").textContent=files.length+"개 파일을 불러왔어요. \"이 학교 자료 저장\"을 눌러 주세요."}
+ try{const parts=[],hows=[];for(const file of files){$("docsMsg").textContent=file.name+" 읽는 중…";const r=await fileText(file);hows.push(file.name+": "+r.text.length.toLocaleString()+"자, "+r.how);parts.push(files.length>1?"=== "+file.name.replace(/\.[^.]+$/,"")+" ===\n"+r.text:r.text)}$(b).value=parts.join("\n\n");$("docsMsg").textContent=hows.join(" · ")+". 아래 칸에서 내용을 확인하고 \"이 학교 자료 저장\"을 눌러 주세요."}
  catch(err){$("docsMsg").textContent="파일을 읽지 못했어요. 글을 직접 붙여 넣어 주세요."}e.target.value=""}});
 
 function materials(d,s){return `STATEMENT OF PURPOSE (${s}):\n"""${d.sop||"(not provided)"}"""\n\nWRITING SAMPLE(S) SUBMITTED TO ${s} (may contain more than one, each headed by its file name):\n"""${d.ws||"(not provided)"}"""\n\nCV:\n"""${d.cv||"(not provided)"}"""\n\nAPPLICANT'S CONTEXT NOTES (Korean):\n"""${d.note||""}"""\n\nPROGRAM FACULTY AND THEIR RESEARCH (from official pages):\n"""${CTX.FACULTY[s]||""}"""\n\nPROGRAM CURRICULUM AND MILESTONES (official handbook):\n"""${CTX.CURRIC[s]||""}"""`}
