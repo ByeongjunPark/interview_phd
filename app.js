@@ -20,25 +20,36 @@ function buildPanels(){const adv=LS.get("advisor",{});Object.keys(FACULTY_POOL).
 buildPanels();
 const myName=()=>(cfg().name||"").trim();
 const firstName=()=>myName().split(/\s+/)[0]||"";
-const NQ=6,NX=3,LIMIT=120;
-const ORDER=[0,3,1,2,0,4],XORDER=[2,4,1];
+const NQ=4,NX=4,LIMIT=120;
+const ORDER=[0,3,1,4],XORDER=[2,4,0,1];
+// 고정 질문 주제 (면접 스크립트 페이지의 예상 질문에서), 매번 말을 바꿔서 물음
+const BANK={
+ intro:["So, to start, could you please introduce yourself?","Tell us a bit about yourself, beyond what we can already read in your CV.","Before we get into your research, who are you as an educator, in a couple of minutes?","How would your students describe you, and how would you describe yourself?","Let's start simple. Walk us through who you are and how you got to this point."],
+ why:["Why do you want to pursue a PhD, and why in the United States rather than in Korea?","You already have a stable teaching career. What makes you want to leave it for a PhD in the U.S.?","Korea has strong educational technology programs. Why come here instead?","What question pushed you to apply for a doctorate, and why does it need a U.S. program?"],
+ interest:["Could you tell us about your research interests? What do you want to study, why does it matter, and how would you study it?","If you had to explain your research to a teacher in one minute, what would you say?","What is the core problem you want to solve in your PhD, and what would your first study look like?","Your statement talks about what learners keep after AI support is gone. What exactly do you mean, and how would you study it?"],
+ experience:["Can you walk us through your research experience so far, and what you learned from it?","Which research project are you most proud of, and what was your own role in it?","Tell us about the study behind your writing sample. What did you find, and what would you do differently now?","What kind of research have you actually done yourself, from design to analysis?"],
+ fit:["Why do you think you are a good fit to work with {ADV}, and with this program?","Which of {ADV}'s projects would you want to join, and what would you bring to it?","If {ADV} could not take new students, how would your plan change?","What do you know about our faculty's work, and where does your research connect to it?"],
+ career:["Looking ahead, what kind of career do you want after you finish the PhD?","Where do you see yourself five years after graduating?","Will you go back to Korea after the PhD, or stay in the U.S.? Why?","How do you plan to stay connected to classrooms and policy after your degree?"],
+ phd:["What do you think doctoral-level study is, and how is it different from your master's?","What does it mean to you to be a scholar rather than a practitioner?","Which theoretical tradition do you think you stand closest to, and why?"],
+ lesson:["Describe a recent lesson that stood out to you.","Tell us about a lesson with AI that did not go the way you expected.","What is one thing you changed in your teaching because of AI, and what happened?"],
+ setback:["Tell us about a time your research didn't go as planned.","Describe a disagreement you had with a collaborator or reviewer, and how you handled it.","What is the biggest mistake you have made in a project, and what did you learn from it?"],
+ strength:["What are your strengths and weaknesses as a researcher?","What would your colleagues say is your biggest weakness?","Which research skill do you most need to build here, and how will you build it?"],
+ balance:["How will you manage coursework, research, and assistantship duties at the same time?","A PhD is long and often lonely. How will you handle the pressure, especially far from home?","How would you handle being a teaching or research assistant in an American university?"]
+};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
 function commonQuestions(s){
- const adv="Dr. "+PANELS[s][0].n;
- return [
- {en:"So, to start, could you please introduce yourself?",ko:"자기소개"},
- {en:"Why do you want to pursue a PhD, and why in the United States rather than in Korea?",ko:"왜 미국에서 박사를 하려 하는가"},
- {en:"Could you tell us about your research interests? What do you want to study, why does it matter, and how would you study it?",ko:"연구 관심사 (Why / What / How)"},
- {en:"Can you walk us through your research experience so far, and what you learned from it?",ko:"연구 경험"},
- {en:"Why do you think you are a good fit to work with "+adv+", and with this program?",ko:"왜 이 교수와 핏이 맞는가"},
- {en:"Looking ahead, what kind of career do you want after you finish the PhD?",ko:"향후 진로"}
- ].map((q,i)=>Object.assign(q,{by:ORDER[i],common:true}));
+ const adv="Dr. "+PANELS[s][0].n;const KO={intro:"자기소개",why:"왜 미국에서 박사를",interest:"연구 관심사",experience:"연구 경험",fit:"지도교수·프로그램과의 핏",career:"향후 진로",phd:"박사 수준의 공부란",lesson:"인상적인 수업",setback:"계획대로 안 된 연구",strength:"강점과 약점",balance:"수업·연구·조교 병행"};
+ const rest=shuffle(Object.keys(BANK).filter(k=>k!=="intro")).slice(0,NQ-1);
+ return ["intro"].concat(rest).map((k,i)=>({en:pick(BANK[k]).split("{ADV}").join(adv),ko:KO[k],topic:k,by:k==="fit"?0:ORDER[i],common:true}));
 }
 const FALLBACK_X=[
- {en:"What is the main limitation of the study you described, and how would you design the next one to address it?",ko:"연구의 한계와 다음 설계"},
- {en:"In your writing sample, what is the main limitation of your argument, and how would you test it empirically?",ko:"라이팅 샘플의 한계와 검증"},
- {en:"If your research context is back home, how would you collect data while studying in the United States?",ko:"미국에서 하는 데이터 수집"},
- {en:"How would you measure whether AI support builds real competence rather than an illusion of competence?",ko:"역량 대 착각의 측정"},
- {en:"What methods training do you think you still need, and how would you get it in this program?",ko:"부족한 방법론 훈련"}
+ {en:"Let me push back a little. Isn't it possible that relying on AI is simply the new normal, and what you call dependency is just efficiency?",ko:"돌발: 의존이 아니라 효율 아닌가 (반박)"},
+ {en:"Suppose in five years AI tutors fade their own support perfectly. Does your research question still matter?",ko:"돌발: 연구 질문이 쓸모없어진다면"},
+ {en:"In one sentence, how would you define cognitive residue so that someone could measure it?",ko:"돌발: 핵심 개념 한 문장 정의"},
+ {en:"Your master's study had no control group. Why should we believe the effect was real?",ko:"돌발: 통제집단 없는 결과의 신뢰성"},
+ {en:"What is a finding in your own field that you think is wrong, and why?",ko:"돌발: 동의하지 않는 연구 결과"},
+ {en:"If your first study showed that AI feedback works better than teacher feedback, what would you do with that result?",ko:"돌발: 예상과 반대 결과가 나오면"},
+ {en:"What is the last paper you read that changed your mind about something?",ko:"돌발: 최근 생각을 바꾼 논문"}
 ];
 function panelText(s){return PANELS[s].map((p,i)=>(i+1)+". Dr. "+p.n+" ("+(i===0?"the applicant's intended advisor":i===1?"another professor the applicant named":"program faculty")+")").join("; ")}
 // 대학 홈페이지에 공개된 교수 사진 주소 (저장소에 사진 파일을 두지 않고 원래 주소에서 불러옴, 안 뜨면 이니셜)
@@ -59,7 +70,7 @@ const PHOTOS={
 "Susan Land":"https://ed.psu.edu/sites/default/files/styles/image_crop_150x150/public/2024-10/sml11.jpg.webp?h=73592418&itok=-khAwjGt",
 "Heather Toomey Zimmerman":"https://ed.psu.edu/sites/default/files/styles/image_crop_150x150/public/2026-11/Heather-Zimmerman.jpg.webp?h=73592418&itok=ttK64MV3"
 };
-function avatar(n){const a=el("div",initials(n),"av");const u=PHOTOS[n];if(u){const im=document.createElement("img");im.alt="Dr. "+n;im.referrerPolicy="no-referrer";im.loading="lazy";im.onload=()=>{a.textContent="";a.appendChild(im);a.classList.add("ph")};im.onerror=()=>{};im.src=u}return a}
+function avatar(n){const a=el("div",initials(n),"av");const u=PHOTOS[n];if(u){const im=document.createElement("img");im.alt="Dr. "+n;im.referrerPolicy="no-referrer";im.decoding="async";im.onload=()=>{a.classList.add("ph")};im.onerror=()=>{im.remove()};a.appendChild(im);im.src=u}return a}
 function initials(n){const p=n.split(/[\s-]+/).filter(Boolean);return (p[0][0]+(p[p.length-1][0]||"")).toUpperCase()}
 function renderPanel(box,s,active){box.textContent="";PANELS[s].forEach((p,i)=>{const d=el("div",null,"prof"+(i===active?" on":""));d.appendChild(avatar(p.n));d.appendChild(el("div","Dr. "+p.n,"nm"));d.appendChild(el("div",p.r,"rl"));box.appendChild(d)})}
 
@@ -153,7 +164,7 @@ function show(ids){["step1","step2","step3","summary"].forEach(i=>$(i).classList
 function pickSchool(s){
  state.school=s;buildPanels();fillAdvisor(s);document.querySelectorAll(".school").forEach(x=>x.classList.toggle("on",x.dataset.school===s));
  renderPanel($("setupPanel"),s,-1);$("setupTitle").textContent="2. "+s+" 면접 준비";
- const m=[];if(!cfg().key)m.push("Upstage API 키가 없으면 추가 질문은 기본 질문으로 나오고 평가는 안 돼요.");if(!docsFor(s).sop)m.push(s+" SoP가 아직 없어요. 맨 위 \"내 자료\"에 넣어 주세요.");
+ const m=[];if(!cfg().key)m.push("Upstage API 키가 없으면 돌발 질문은 준비된 질문 중에서 나오고 평가는 안 돼요.");if(!docsFor(s).sop)m.push(s+" SoP가 아직 없어요. 맨 위 \"내 자료\"에 넣어 주세요.");
  if(!(window.SpeechRecognition||window.webkitSpeechRecognition))m.push("이 브라우저는 받아쓰기를 지원하지 않아요. Chrome에서 열어 주세요.");
  $("setupNote").textContent=m.join(" ");
  show(["step1","step2"]);$("step2").scrollIntoView({behavior:"smooth"});
@@ -220,14 +231,14 @@ async function generateExtras(s,log){
  const past=LS.get("history",[]).flatMap(h=>(h.items||[]).filter(x=>x.extra).map(x=>x.q)).slice(0,30);
  const heard=log.map((x,i)=>`Q${i+1} (${x.ko}): ${x.answer}`).join("\n");
  const plan=XORDER.map((b,i)=>`X${i+1} asked by Dr. ${P[b].n}`).join("; ");
- const prompt=`You are on a PhD admissions interview panel at ${s}: ${panelText(s)}. The applicant${myName()?", "+myName()+",":""} (background in the CV below) has just answered the standard questions (self-introduction, why a PhD in the U.S., research interests, research experience, fit with the advisor, career plans). The answers so far (speech-to-text, ignore recognition glitches):
+ const prompt=`You are on a PhD admissions interview panel at ${s}: ${panelText(s)}. The applicant${myName()?", "+myName()+",":""} (background in the CV below) has just answered the opening questions. The answers so far (speech-to-text, ignore recognition glitches):
 """${heard||"(none)"}"""
 
 ${materials(d,s)}
 
-Now write exactly ${NX} additional questions, asked in turn: ${plan}. Each must come from that professor's own research and role in PROGRAM FACULTY and dig into something specific in the SoP, CV, writing sample(s) or the program curriculum: the design, measurement or feasibility of a planned study, a claim or limitation in the writing sample, a project or role on the CV, data access from the U.S., methods training, or a tension with the professor's tradition. Where the answers above were vague, inconsistent with his documents or overclaimed, press on that. Do not repeat the standard questions. The questions are heard only, never read: natural spoken English, one question each, at most two parts, under about 50 words.${past.length?`\nAvoid repeating these earlier questions: ${past.join(" | ")}`:""}
+Now write exactly ${NX} surprise questions, asked in turn: ${plan}. These test how calmly the applicant handles questions he did not prepare for, so each must come from an unexpected angle, and the four must use four different angles from this list: (1) polite but firm pushback on a specific claim he made in an answer above or in his SoP; (2) a hypothetical that breaks his plan, such as an opposite finding, no access to Korean schools, or AI making his question obsolete; (3) a quick, precise demand, such as defining a key term in one sentence or naming how he would measure something; (4) a question rooted in that professor's own research or the program curriculum that he may not have prepared; (5) an ethical or practical dilemma in his planned studies. Stay grounded in his SoP, CV, writing sample(s) and answers. Where an answer above was vague, inconsistent or overclaimed, press on that. Do not repeat the opening questions. The questions are heard only, never read: natural spoken English, one question each, at most two parts, under about 45 words. Sound like a real professor, not a quiz.${past.length?`\nAvoid repeating these earlier questions: ${past.join(" | ")}`:""}
 
-Return ONLY a JSON array of ${NX} objects in order: [{"en":"question","ko":"한국어로 이 질문의 요지와 근거가 된 자료"}]`;
+Return ONLY a JSON array of ${NX} objects in order: [{"en":"question","ko":"돌발: 한국어로 이 질문의 요지와 노린 점"}]`;
  try{const t=await Promise.race([solar(prompt),wait(45000).then(()=>{throw new Error("timeout")})]);const arr=parseJSON(t);if(!Array.isArray(arr)||arr.length<NX)throw new Error("bad");return arr.slice(0,NX).map((q,i)=>({en:String(q.en||""),ko:String(q.ko||""),by:XORDER[i],extra:true}))}
  catch(e){return fb()}
 }
@@ -246,12 +257,12 @@ $("enterBtn").onclick=async()=>{
 };
 async function runQuestion(){
  const q=state.queue[state.idx];state.current=q;const myIdx=state.idx;const p=PANELS[state.school][q.by||0];
- $("qProgress").textContent="질문 "+(state.idx+1)+" / "+(NQ+NX)+" · "+(q.extra?"추가 질문 "+(state.idx-NQ+1)+"/"+NX:"공통 질문 "+(state.idx+1)+"/"+NQ);
+ $("qProgress").textContent="질문 "+(state.idx+1)+" / "+(NQ+NX)+" · "+(q.extra?"돌발 질문 "+(state.idx-NQ+1)+"/"+NX:"고정 질문 "+(state.idx+1)+"/"+NQ);
  $("qText").classList.add("hidden");$("qText").textContent="";
  renderPanel($("livePanel"),state.school,q.by||0);$("whoLbl").textContent="Dr. "+p.n+" · 질문 중";
  finalText="";partial="";$("answerBox").value="";
  $("doneBtn").disabled=true;$("replayBtn").disabled=true;state.phase="asking";$("phaseLbl").textContent="질문 듣는 중";$("micNote").textContent="";
- clearInterval(state.timerId);$("timer").textContent=fmt(LIMIT);$("timer").className="timer";$("bar").style.width="100%";
+ clearInterval(state.timerId);$("timer").textContent="0:00";$("timer").className="timer";$("bar").style.width="0%";$("overNote").classList.add("hidden");
  await wait(700);q.askedAt=Date.now();
  await speak(q.en,q.by||0);
  if(!state.inInterview||state.idx!==myIdx)return;
@@ -264,25 +275,25 @@ function startAnswer(){
  $("doneBtn").disabled=false;$("replayBtn").disabled=false;
  if(!state.recogBlocked)$("micNote").textContent=state.recog?"말하면 바로 받아 적혀요. 다 말했으면 Enter.":"답을 직접 쳐 주세요.";
  state.t0=Date.now();clearInterval(state.timerId);
- state.timerId=setInterval(()=>{const left=LIMIT-Math.floor((Date.now()-state.t0)/1000);$("timer").textContent=fmt(left);$("bar").style.width=Math.max(0,left/LIMIT*100)+"%";$("timer").className="timer"+(left<=10?" over":left<=30?" warn":"");if(left<=0){clearInterval(state.timerId);finishAnswer(true)}},250);
+ state.timerId=setInterval(()=>{const t=Math.floor((Date.now()-state.t0)/1000);$("timer").textContent=fmt(t);$("bar").style.width=Math.min(100,t/LIMIT*100)+"%";$("timer").className="timer"+(t>=LIMIT?" over":t>=LIMIT-20?" warn":"");if(t>=LIMIT&&$("overNote").classList.contains("hidden")){$("overNote").classList.remove("hidden");$("phaseLbl").textContent="2분 지났어요"}},250);
 }
-const elapsed=()=>Math.min(LIMIT,Math.round((Date.now()-state.t0)/1000));
+const elapsed=()=>Math.round((Date.now()-state.t0)/1000);
 $("replayBtn").onclick=async()=>{
  if(!state.inInterview||state.phase!=="answering")return;
  state.phase="replay";$("replayBtn").disabled=true;
  await speak(state.current.en,state.current.by||0);
  if(state.phase==="replay"){state.phase="answering";$("replayBtn").disabled=false}
 };
-document.addEventListener("keydown",e=>{if(!state.inInterview||state.phase!=="answering")return;const typing=e.target&&e.target.tagName==="TEXTAREA";if(e.key==="Enter"&&(!typing||e.ctrlKey||e.metaKey)){e.preventDefault();finishAnswer(false)}});
-async function finishAnswer(timeUp){
+document.addEventListener("keydown",e=>{if(!state.inInterview||state.phase!=="answering")return;const typing=e.target&&e.target.tagName==="TEXTAREA";if(e.key==="Enter"&&(!typing||e.ctrlKey||e.metaKey)){e.preventDefault();finishAnswer()}});
+async function finishAnswer(){
  if(!state.current||(state.phase!=="answering"&&state.phase!=="replay"))return;
  $("doneBtn").disabled=true;$("replayBtn").disabled=true;
- const secs=elapsed();clearInterval(state.timerId);speechSynthesis.cancel();
+ const secs=elapsed();clearInterval(state.timerId);speechSynthesis.cancel();$("overNote").classList.add("hidden");
  state.phase="closing";$("phaseLbl").textContent="답변 마무리";
  await wait(900);// 마지막 말이 받아 적히도록
  state.phase="idle";
  const q=state.current,answer=$("answerBox").value.trim();
- state.log.push({q:q.en,ko:q.ko,by:q.by||0,extra:!!q.extra,answer:answer||"(답변 없음)",secs,timeUp:!!timeUp,fillers:countFillers(answer),at:Math.max(0,Math.round(((q.askedAt||Date.now())-state.recStartAt)/1000))});
+ state.log.push({q:q.en,ko:q.ko,by:q.by||0,extra:!!q.extra,answer:answer||"(답변 없음)",secs,timeUp:secs>LIMIT,fillers:countFillers(answer),at:Math.max(0,Math.round(((q.askedAt||Date.now())-state.recStartAt)/1000))});
  state.idx++;
  if(q.common&&state.idx===NQ-1&&!state.extrasP)state.extrasP=generateExtras(state.school,state.log.slice());
  if(q.common&&state.idx===NQ&&state.inInterview){
@@ -298,9 +309,9 @@ async function finishAnswer(timeUp){
  }
  await wait(400);if(state.inInterview)runQuestion();
 }
-$("doneBtn").onclick=()=>finishAnswer(false);
+$("doneBtn").onclick=()=>finishAnswer();
 $("endBtn").onclick=async()=>{
- if(state.phase==="answering"||state.phase==="replay"){const secs=elapsed();state.phase="closing";await wait(600);const a=$("answerBox").value.trim(),q=state.current;if(a)state.log.push({q:q.en,ko:q.ko,by:q.by||0,extra:!!q.extra,answer:a,secs,timeUp:false,fillers:countFillers(a),at:Math.max(0,Math.round(((q.askedAt||Date.now())-state.recStartAt)/1000))})}
+ if(state.phase==="answering"||state.phase==="replay"){const secs=elapsed();state.phase="closing";await wait(600);const a=$("answerBox").value.trim(),q=state.current;if(a)state.log.push({q:q.en,ko:q.ko,by:q.by||0,extra:!!q.extra,answer:a,secs,timeUp:secs>LIMIT,fillers:countFillers(a),at:Math.max(0,Math.round(((q.askedAt||Date.now())-state.recStartAt)/1000))})}
  endInterview();
 };
 async function endInterview(){
@@ -331,7 +342,7 @@ ${materials(d,s)}
 QUESTION: ${entry.q}
 ANSWER (speech-to-text transcript; ignore obvious recognition glitches):
 """${entry.answer}"""
-Time used: ${entry.secs} of 120 seconds${entry.timeUp?" (cut off at the 2-minute limit)":""}, about ${wc} words.
+Time used: ${entry.secs} seconds against a 2-minute guideline${entry.timeUp?" (went over 2 minutes)":""}, about ${wc} words.
 Filler words counted in the transcript: ${fl||"none detected (the recognizer may drop some)"}.
 ${known.length?"Habits noted in earlier practice: "+known.join("; ")+". In fixes, say briefly whether any of them came back or improved.":""}
 ${knownW.length?"Word upgrades suggested before: "+knownW.join("; ")+". Note if the applicant repeated the old wording.":""}
@@ -353,7 +364,7 @@ Return ONLY JSON:
 function scoreGrid(scores,suffix){const sc=el("div",null,"scores");Object.keys(SCORE_NAMES).forEach(k=>{const v=scores&&scores[k];if(v==null||isNaN(+v))return;const b=el("div",null,"score");const n=el("div",(+v).toFixed(+v%1?1:0)+" / 5","n");n.style.color=v>=4?"var(--good)":v>=3?"var(--warn)":"var(--bad)";b.appendChild(n);b.appendChild(el("div",SCORE_NAMES[k]+(suffix||""),"t"));sc.appendChild(b)});return sc}
 function renderFeedback(body,fb,entry){
  const fl=Object.entries(entry.fillers||{}).map(([k,v])=>k+" "+v+"번").join(", ");
- body.appendChild(el("p","답변 시간 "+fmt(entry.secs)+(entry.timeUp?" (2분에서 끊김)":"")+(fl?" · 필러 "+fl:"")+(state.videoUrl?" · 영상 "+fmt(entry.at):""),"muted"));
+ body.appendChild(el("p","답변 시간 "+fmt(entry.secs)+(entry.timeUp?" (2분 넘김)":"")+(fl?" · 필러 "+fl:"")+(state.videoUrl?" · 영상 "+fmt(entry.at):""),"muted"));
  if(fb.one_line){const p=el("p",fb.one_line);p.style.fontWeight="600";body.appendChild(p)}
  body.appendChild(scoreGrid(fb.scores));
  const list=(t,a)=>{if(!Array.isArray(a)||!a.length)return;body.appendChild(el("h4",t));const ul=el("ul");a.forEach(x=>ul.appendChild(el("li",String(x))));body.appendChild(ul)};
@@ -378,7 +389,7 @@ async function finish(video){
   for(let i=0;i<done.length;i++){status.textContent="답변 "+(i+1)+" / "+done.length+" 평가하는 중이에요…";await evalEntry(done[i])}
   status.textContent="면접 전체 총평을 쓰는 중이에요…";
   const s=state.school,d=docsFor(s);
-  const transcript=state.log.map((x,i)=>`Q${i+1}${x.extra?" (additional)":" (standard)"} by Dr. ${PANELS[s][x.by||0].n}: ${x.q}\nA${i+1} (${x.secs}s${x.timeUp?", cut at 2 min":""}): ${x.answer}\nScores: ${x.fb?JSON.stringify(x.fb.scores):"none"}`).join("\n\n");
+  const transcript=state.log.map((x,i)=>`Q${i+1}${x.extra?" (surprise)":" (standard)"} by Dr. ${PANELS[s][x.by||0].n}: ${x.q}\nA${i+1} (${x.secs}s${x.timeUp?", over 2 min":""}): ${x.answer}\nScores: ${x.fb?JSON.stringify(x.fb.scores):"none"}`).join("\n\n");
   const prompt=`You ran a mock PhD admissions panel interview for ${s} (a panel of five faculty: ${panelText(s)}) with a 2-minute limit per answer. Questions were heard only, never shown as text. The first six were the standard questions every applicant gets; the three marked additional were drawn from the documents and earlier answers.
 
 ${materials(d,s)}
@@ -402,7 +413,7 @@ Evaluate the interview as a whole, in Korean, direct and specific, no filler. In
  body.appendChild(el("h4","질문별 기록과 평가"));
  state.log.forEach((x,i)=>{
   const box=el("details",null,"qcard");if(i===0)box.open=true;
-  box.appendChild(el("summary","Q"+(i+1)+(x.extra?" · 추가":" · 공통")+" · Dr. "+PANELS[state.school][x.by||0].n+" · "+x.q));
+  box.appendChild(el("summary","Q"+(i+1)+(x.extra?" · 돌발":" · 고정")+" · Dr. "+PANELS[state.school][x.by||0].n+" · "+x.q));
   if(x.ko)box.appendChild(el("p",x.ko,"muted"));
   if(state.videoUrl){const b=el("button","이 질문 영상 보기 ("+fmt(x.at)+")","btn");b.onclick=()=>{let v=box.querySelector("video");if(!v){v=document.createElement("video");v.controls=true;v.src=state.videoUrl;v.style.cssText="width:100%;max-width:480px;border-radius:10px;margin-top:6px;display:block";b.after(v)}v.currentTime=x.at;v.play().catch(()=>{})};box.appendChild(b)}
   box.appendChild(el("h4","내 답변"));box.appendChild(el("p",x.answer));
@@ -465,7 +476,7 @@ function renderHistory(){
   if(r.video)box.appendChild(el("p","영상 파일: "+r.video,"muted"));
   if(r.overall&&r.overall.verdict)box.appendChild(el("p",String(r.overall.verdict)));
   if(r.overall&&Array.isArray(r.overall.top3)&&r.overall.top3.length){const ul=el("ul");r.overall.top3.forEach(t=>ul.appendChild(el("li",String(t))));box.appendChild(ul)}
-  (r.items||[]).forEach(it=>{const d=el("div");d.style.margin="10px 0";d.appendChild(el("p",(it.by||"")+(it.extra?" · 추가 질문":" · 공통 질문")+(r.video?" · 영상 "+fmt(it.at||0):""),"muted"));const q=el("p",it.q);q.style.fontWeight="600";d.appendChild(q);d.appendChild(el("p","내 답: "+it.answer,"muted"));if(it.one_line)d.appendChild(el("p","평가: "+it.one_line));if(it.model)d.appendChild(el("div",it.model,"model"));box.appendChild(d)});
+  (r.items||[]).forEach(it=>{const d=el("div");d.style.margin="10px 0";d.appendChild(el("p",(it.by||"")+(it.extra?" · 돌발 질문":" · 고정 질문")+(r.video?" · 영상 "+fmt(it.at||0):""),"muted"));const q=el("p",it.q);q.style.fontWeight="600";d.appendChild(q);d.appendChild(el("p","내 답: "+it.answer,"muted"));if(it.one_line)d.appendChild(el("p","평가: "+it.one_line));if(it.model)d.appendChild(el("div",it.model,"model"));box.appendChild(d)});
   h.appendChild(box);
  });
 }

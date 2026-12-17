@@ -42,15 +42,16 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
 @keyframes blink{50%{opacity:0}}
 .q-en{font-size:21px;line-height:1.45;margin:6px 0 4px;font-weight:600;border-left:3px solid var(--accent);padding-left:12px}
 .q-ko{color:var(--muted);font-size:14px;margin:0;padding-left:15px}
-.panel{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:6px 0}
+.panel{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:10px 0}
 .prof{border:1px solid var(--line);border-radius:12px;padding:10px 6px;text-align:center;background:var(--chip);transition:all .25s}
-.prof .av{width:64px;height:64px;overflow:hidden;margin:0 auto 6px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 14px "SF Mono",ui-monospace,Menlo,monospace;color:var(--accent);border:1.5px solid var(--line);background:var(--accent-soft)}
-.prof .av.ph{padding:0}.prof .av img{width:100%;height:100%;object-fit:cover;object-position:center 20%;display:block}
-.prof:not(.on) .av.ph img{filter:saturate(.75)}
-.prof .nm{font-size:12.5px;font-weight:600;line-height:1.25}
+.prof .av{position:relative;width:100%;aspect-ratio:4/5;overflow:hidden;margin:0 auto 8px;border-radius:10px;font-size:28px!important;display:flex;align-items:center;justify-content:center;font:700 14px "SF Mono",ui-monospace,Menlo,monospace;color:var(--accent);border:1.5px solid var(--line);background:var(--accent-soft)}
+.prof .av.ph{padding:0}.prof .av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 22%;display:block}
+.panel.live .prof:not(.on) .av.ph img{filter:saturate(.6) brightness(.9)}
+.over-note{margin:8px 0 0;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,var(--bad) 12%,transparent);color:var(--bad);font-weight:600;font-size:14px}
+.prof .nm{font-size:14px;font-weight:600;line-height:1.25}
 .prof .rl{font-size:11px;color:var(--muted);margin-top:2px}
 .prof.on{border-color:var(--accent);box-shadow:0 0 22px -6px var(--glow);background:var(--accent-soft)}
-.prof.on .av{border-color:var(--accent);animation:pulse 1.2s ease-in-out infinite}
+.prof.on .av{border:2.5px solid var(--accent);animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{0%,100%{box-shadow:0 0 0 0 var(--glow)}50%{box-shadow:0 0 0 8px transparent}}
 .who{font-size:18px;font-weight:600;margin:12px 0 2px;min-height:26px}
 @media (max-width:560px){.panel{grid-template-columns:repeat(3,minmax(0,1fr))}.prof .rl{display:none}}
