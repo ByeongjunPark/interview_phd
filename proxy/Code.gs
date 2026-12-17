@@ -54,7 +54,7 @@ function cut(s) { s = String(s == null ? "" : s); return s.length > 45000 ? s.sl
 function saveRecord(rec) {
   var now = new Date(), at = new Date(rec.at), r = sheet("rec");
   var rows = (rec.items || []).map(function (it, i) {
-    var fb = it.fb || {}, sc = fb.scores || {};
+    var fb = it.fb || { one_line: it.one_line, scores: it.scores, model_answer: it.model }, sc = fb.scores || {};
     return [now, at, rec.school, i + 1, it.extra ? "추가" : "공통", it.by || "", it.q || "", it.ko || "", cut(it.answer), it.secs || 0, fb.one_line || "",
       sc.content || "", sc.doc_fit || "", sc.structure || "", sc.english || "", sc.delivery || "",
       txt(fb.fixes, function (x) { return "- " + x; }), fb.doc_check || "",

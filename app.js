@@ -87,7 +87,13 @@ async function dbLoad(){if(!dbOn())return;try{const j=await db("load");
   if(Array.isArray(j.history)&&j.history.length){const cur=LS.get("history",[]);const seen=new Set(cur.map(x=>x.at));const add=j.history.filter(x=>!seen.has(x.at)).map(slimRec);if(add.length){const m=cur.concat(add).sort((a,b)=>b.at-a.at);let n=40;while(n>0&&!LS.set("history",m.slice(0,n)))n-=5;renderHistory()}}
   if(j.notes&&j.notes.habits){const tot=n=>["habits","words","pron"].reduce((t,k)=>t+Object.values((n&&n[k])||{}).reduce((u,x)=>u+(x.count||0),0),0);if(tot(j.notes)>=tot(state.notes)){state.notes=regroupHabits(j.notes);LS.set("notes",j.notes);renderNotes()}}
   if(j.docs&&typeof j.docs==="object"){const cur=LS.get("docs",{});let ch=false;["FSU","IUB","PSU"].forEach(s=>{const r=j.docs[s];if(!r)return;const d=cur[s]||(cur[s]={});["sop","ws","note"].forEach(f=>{if(!d[f]&&r[f]){d[f]=r[f];if(r[f+"Info"])d[f+"Info"]=r[f+"Info"];ch=true}})});if(!cur.CV&&j.docs.CV){cur.CV=j.docs.CV;cur.CVinfo=j.docs.CVinfo;ch=true}if(ch){LS.set("docs",cur);fillDocs();docsStatus()}}
-  dbMsg("구글 시트 DB와 맞췄어요 (기록 "+((j.history||[]).length)+"회).")}catch(e){dbMsg(e.message,true)}}
+  // 이 브라우저에만 있던 기록·노트·자료를 시트로 올림
+  const remote=new Set((j.history||[]).map(x=>x.at));const mine=LS.get("history",[]).filter(x=>!remote.has(x.at)).sort((a,b)=>a.at-b.at);let up=0;
+  for(const r of mine){dbMsg("이 브라우저의 지난 기록을 시트로 올리는 중… ("+(++up)+"/"+mine.length+")");await db("saveRecord",{record:r})}
+  const tot=n=>["habits","words","pron"].reduce((t,k)=>t+Object.values((n&&n[k])||{}).reduce((u,x)=>u+(x.count||0),0),0);
+  if(tot(state.notes)>tot(j.notes))await db("saveNotes",{notes:state.notes});
+  const ld=LS.get("docs",{});if(Object.keys(ld).length&&!(j.docs&&Object.keys(j.docs).length))await db("saveDocs",{docs:ld});
+  dbMsg("구글 시트 DB와 맞췄어요 (시트 기록 "+((j.history||[]).length+mine.length)+"회"+(mine.length?", 이번에 "+mine.length+"회 올림":"")+").")}catch(e){dbMsg(e.message,true)}}
 let docsTimer=null;
 function dbDocs(){if(!dbOn())return;clearTimeout(docsTimer);docsTimer=setTimeout(async()=>{try{await db("saveDocs",{docs:LS.get("docs",{})});dbMsg("자료를 구글 시트에 저장했어요.")}catch(e){dbMsg(e.message,true)}},800)}
 function slimRec(r){return Object.assign({},r,{items:(r.items||[]).map(it=>{const o=Object.assign({},it);if(o.fb){o.one_line=o.one_line||o.fb.one_line||"";o.scores=o.scores||o.fb.scores||null;o.model=o.model||o.fb.model_answer||"";delete o.fb}return o})})}
