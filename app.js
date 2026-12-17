@@ -41,8 +41,27 @@ const FALLBACK_X=[
  {en:"What methods training do you think you still need, and how would you get it in this program?",ko:"부족한 방법론 훈련"}
 ];
 function panelText(s){return PANELS[s].map((p,i)=>(i+1)+". Dr. "+p.n+" ("+(i===0?"the applicant's intended advisor":i===1?"another professor the applicant named":"program faculty")+")").join("; ")}
+// 대학 홈페이지에 공개된 교수 사진 주소 (저장소에 사진 파일을 두지 않고 원래 주소에서 불러옴, 안 뜨면 이니셜)
+const PHOTOS={
+"Songhee Han":"https://annescollege.fsu.edu/sites/default/files/styles/2_3_scale_and_crop_medium/public/person/images/songhee%20han-2.jpg?itok=oE_wUA7l",
+"Secil Caskurlu":"https://annescollege.fsu.edu/sites/default/files/styles/2_3_scale_and_crop_medium/public/person/images/SCaskurlu_Headshot-2.jpg?itok=i8cnLtdA",
+"Vanessa Dennen":"https://annescollege.fsu.edu/sites/default/files/styles/2_3_scale_and_crop_medium/public/person/images/Vanessa%20Dennen%20%281%29.jpg?itok=RpbIvEiE",
+"Bret Staudt Willet":"https://annescollege.fsu.edu/sites/default/files/styles/2_3_scale_and_crop_medium/public/2026-09/Bret%202026sep-rect2.jpg?itok=P0BPXG3n",
+"Kadir Kozan":"https://annescollege.fsu.edu/sites/default/files/styles/2_3_scale_and_crop_medium/public/person/images/kadir%20kozan_headshot.jpg?itok=9T4EGMIN",
+"Kyungbin Kwon":"https://education.indiana.edu/images/about/directory/profiles/kwon-kyungbin.jpg",
+"Gamze Ozogul":"https://education.indiana.edu/images/about/directory/profiles/ozogul-gamze.jpg",
+"Thomas Brush":"https://education.indiana.edu/images/about/directory/profiles/brush-thomas-a.jpg",
+"Anne Ottenbreit-Leftwich":"https://education.indiana.edu/images/about/directory/profiles/leftwich-anne.jpg",
+"Elizabeth Boling":"https://education.indiana.edu/images/about/directory/profiles/boling-elizabeth.jpg",
+"ChanMin Kim":"https://ed.psu.edu/sites/default/files/styles/image_crop_150x150/public/2024-03/Kim_ChanMIn.jpg.webp?h=73592418&itok=wn75Qjsn",
+"Marcela Borge":"https://ed.psu.edu/sites/default/files/styles/image_crop_150x150/public/2025-10/Borge_Marcela_2025.jpg.webp?h=88ad0d4c&itok=jAUiZx_C",
+"Priya Sharma":"https://ed.psu.edu/sites/default/files/styles/image_crop_150x150/public/2026-11/Priya-Sharma.jpg.webp?h=73592418&itok=XqLOy5NU",
+"Susan Land":"https://ed.psu.edu/sites/default/files/styles/image_crop_150x150/public/2024-10/sml11.jpg.webp?h=73592418&itok=-khAwjGt",
+"Heather Toomey Zimmerman":"https://ed.psu.edu/sites/default/files/styles/image_crop_150x150/public/2026-11/Heather-Zimmerman.jpg.webp?h=73592418&itok=ttK64MV3"
+};
+function avatar(n){const a=el("div",initials(n),"av");const u=PHOTOS[n];if(u){const im=document.createElement("img");im.alt="Dr. "+n;im.referrerPolicy="no-referrer";im.loading="lazy";im.onload=()=>{a.textContent="";a.appendChild(im);a.classList.add("ph")};im.onerror=()=>{};im.src=u}return a}
 function initials(n){const p=n.split(/[\s-]+/).filter(Boolean);return (p[0][0]+(p[p.length-1][0]||"")).toUpperCase()}
-function renderPanel(box,s,active){box.textContent="";PANELS[s].forEach((p,i)=>{const d=el("div",null,"prof"+(i===active?" on":""));d.appendChild(el("div",initials(p.n),"av"));d.appendChild(el("div","Dr. "+p.n,"nm"));d.appendChild(el("div",p.r,"rl"));box.appendChild(d)})}
+function renderPanel(box,s,active){box.textContent="";PANELS[s].forEach((p,i)=>{const d=el("div",null,"prof"+(i===active?" on":""));d.appendChild(avatar(p.n));d.appendChild(el("div","Dr. "+p.n,"nm"));d.appendChild(el("div",p.r,"rl"));box.appendChild(d)})}
 
 // ---------- state ----------
 const state={school:null,queue:[],idx:0,log:[],current:null,phase:"idle",inInterview:false,timerId:null,t0:0,stream:null,rec:null,chunks:[],recStartAt:0,recog:null,notes:LS.get("notes",{habits:{},words:{},pron:{}}),docTab:"FSU",voices:[],extrasP:null,ending:false};
