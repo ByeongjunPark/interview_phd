@@ -77,7 +77,7 @@ function saveNotes(n) {
   var sh = sheet("notes");
   if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).clearContent();
   var rows = [];
-  Object.keys(n.habits || {}).forEach(function (k) { var h = n.habits[k]; rows.push(["말버릇", h.pattern, h.count, h.fix || "", (h.examples || [])[0] || "", h.last || ""]); });
+  Object.keys(n.habits || {}).forEach(function (k) { var h = n.habits[k]; var e0 = (h.examples || [])[0] || ""; if (typeof e0 !== "string") e0 = (e0.ex || "") + (e0.fix ? " → " + e0.fix : ""); rows.push(["말버릇", h.pattern, h.count, h.fix || "", e0, h.last || ""]); });
   Object.keys(n.words || {}).forEach(function (k) { var w = n.words[k]; rows.push(["단어·표현", w.said, w.count, w.better, "", w.last || ""]); });
   Object.keys(n.pron || {}).forEach(function (k) { var p = n.pron[k]; rows.push(["발음", p.likely, p.count, p.tip || "", (p.heard || []).join(", "), p.last || ""]); });
   if (rows.length) sh.getRange(2, 1, rows.length, 6).setValues(rows);

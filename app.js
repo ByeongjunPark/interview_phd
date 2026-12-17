@@ -85,7 +85,7 @@ async function db(action,data){const c=cfg();if(!c.proxy||!c.token)throw new Err
  if(j.error)throw new Error("DB: "+j.error.message);return j}
 async function dbLoad(){if(!dbOn())return;try{const j=await db("load");
   if(Array.isArray(j.history)&&j.history.length){const cur=LS.get("history",[]);const seen=new Set(cur.map(x=>x.at));const add=j.history.filter(x=>!seen.has(x.at)).map(slimRec);if(add.length){const m=cur.concat(add).sort((a,b)=>b.at-a.at);let n=40;while(n>0&&!LS.set("history",m.slice(0,n)))n-=5;renderHistory()}}
-  if(j.notes&&j.notes.habits){const tot=n=>["habits","words","pron"].reduce((t,k)=>t+Object.values((n&&n[k])||{}).reduce((u,x)=>u+(x.count||0),0),0);if(tot(j.notes)>=tot(state.notes)){state.notes=j.notes;LS.set("notes",j.notes);renderNotes()}}
+  if(j.notes&&j.notes.habits){const tot=n=>["habits","words","pron"].reduce((t,k)=>t+Object.values((n&&n[k])||{}).reduce((u,x)=>u+(x.count||0),0),0);if(tot(j.notes)>=tot(state.notes)){state.notes=regroupHabits(j.notes);LS.set("notes",j.notes);renderNotes()}}
   if(j.docs&&typeof j.docs==="object"){const cur=LS.get("docs",{});let ch=false;["FSU","IUB","PSU"].forEach(s=>{const r=j.docs[s];if(!r)return;const d=cur[s]||(cur[s]={});["sop","ws","note"].forEach(f=>{if(!d[f]&&r[f]){d[f]=r[f];if(r[f+"Info"])d[f+"Info"]=r[f+"Info"];ch=true}})});if(!cur.CV&&j.docs.CV){cur.CV=j.docs.CV;cur.CVinfo=j.docs.CVinfo;ch=true}if(ch){LS.set("docs",cur);fillDocs();docsStatus()}}
   dbMsg("구글 시트 DB와 맞췄어요 (기록 "+((j.history||[]).length)+"회).")}catch(e){dbMsg(e.message,true)}}
 let docsTimer=null;
@@ -339,7 +339,7 @@ Return ONLY JSON:
 "fixes":["구체적으로 고칠 점"],
 "doc_check":"SoP·라이팅 샘플·CV와 어긋나거나 빠뜨린 근거 (없으면 빈 문자열)",
 "english_fixes":[{"said":"원래 표현","better":"더 나은 표현"}],
-"habits":[{"pattern":"짧은 이름의 말버릇","example":"답변 속 짧은 인용","fix":"대신 이렇게"}],
+"habits":[{"pattern":"다음 중 하나만: 필러, 반복·자기수정, 문장이 길게 이어짐, 마무리가 약함, 모호한 표현, 연결어 남발, 기타","example":"내 답에서 그 버릇이 나온 부분을 받아쓴 그대로 인용 (15단어 이내)","fix":"바로 그 인용을 고쳐 말한 영어 문장 (같은 뜻, 내가 실제로 할 만한 짧은 문장)"}],
 "pron_suspects":[{"heard":"받아쓰기에 이상하게 찍힌 단어","likely":"원래 말하려던 단어","tip":"한국어 화자가 흔히 틀리는 발음 요령 한 줄"}],
 "model_answer":"An improved English answer that fits in about 90 to 110 seconds of speech (about 180 to 220 words), in the applicant's voice, using only facts from the documents and the answer. No em dashes."}`;
  try{entry.fb=parseJSON(await solar(prompt,{temperature:0.3,response_format:{type:"json_object"}}))}catch(e){entry.err="이 답변은 평가하지 못했어요. ("+e.message+")"}
@@ -412,12 +412,26 @@ $("otherBtn").onclick=()=>{show(["step1"]);window.scrollTo({top:0,behavior:"smoo
 
 // ---------- notes ----------
 function nkey(s){return String(s||"").toLowerCase().replace(/[^a-z0-9가-힣' ]/g,"").trim().slice(0,60)}
+// 말버릇은 정해진 갈래로 묶어서 쌓음 (같은 버릇이 이름만 달리 여러 줄로 늘지 않게)
+const HABIT_CATS=[
+ {k:"filler",n:"필러",fix:"말이 막히면 like·um 대신 잠깐 멈추기",re:/필러|filler|\blike\b|\bum\b|\buh\b|you know/i},
+ {k:"vague",n:"모호한 표현",fix:"대상과 결과를 구체적으로 말하기",re:/모호|vague|추상|구체/i},
+ {k:"connector",n:"연결어 남발",fix:"so는 원인과 결과에만, 나열은 and·then으로",re:/연결어|\bso\b|\bbut\b|however/i},
+ {k:"repeat",n:"반복·자기수정",fix:"같은 말을 두 번 하지 말고, 틀려도 그대로 이어 가기",re:/반복|자기\s*수정|repeat|restart|self.?correct/i},
+ {k:"runon",n:"문장이 길게 이어짐",fix:"한 문장에 생각 하나, 마침표에서 숨 쉬기",re:/run.?on|이어|이음|끊|나열|길게|흐름|접속/i},
+ {k:"ending",n:"마무리가 약함",fix:"답 끝에 요점 한 문장을 미리 준비",re:/마무리|맺음|ending|결론|끝/i}
+];
+const OTHER_CAT={k:"other",n:"기타",fix:""};
+function habitCat(pattern){const t=String(pattern||"");return HABIT_CATS.find(c=>c.re.test(t))||OTHER_CAT}
+function addHabit(N,pattern,example,fix,n,day){const c=habitCat(pattern);const o=N.habits[c.k]||(N.habits[c.k]={cat:c.k,pattern:c.n,count:0,examples:[],last:""});o.pattern=c.n;o.count+=n;o.last=day||o.last;if(example||fix){o.examples=(o.examples||[]).filter(e=>(e.ex||e)!==example);o.examples.unshift({ex:example||"",fix:fix||""});o.examples=o.examples.slice(0,4)}}
+// 예전 형식 노트를 갈래로 다시 묶기
+function regroupHabits(N){if(!N||!N.habits)return N;const old=N.habits;if(Object.values(old).every(h=>h.cat))return N;N.habits={};Object.values(old).forEach(h=>{const qf=(()=>{const m=String(h.fix||"").match(/'([^']{8,})'/);return m?m[1]:""})();const exs=(h.examples||[]).map(e=>typeof e==="string"?{ex:e,fix:qf}:e);const c=habitCat(h.pattern);const o=N.habits[c.k]||(N.habits[c.k]={cat:c.k,pattern:c.n,count:0,examples:[],last:""});o.count+=h.count||0;if((h.last||"")>o.last)o.last=h.last;exs.forEach(e=>{if(e.ex&&!o.examples.some(x=>x.ex===e.ex))o.examples.push(e)});o.examples=o.examples.slice(0,4)});try{LS.set("notes",N)}catch(e){}return N}
 function mergeNotes(log){
  const N=state.notes,today=new Date().toISOString().slice(0,10);
  log.forEach(x=>{
-  Object.entries(x.fillers||{}).forEach(([f,c])=>{const k="filler:"+f;const h=N.habits[k]||(N.habits[k]={pattern:"필러 '"+f+"'",count:0,examples:[],fix:"잠깐 멈추고 다음 문장으로",last:""});h.count+=c;h.last=today});
+  Object.entries(x.fillers||{}).forEach(([f,c])=>addHabit(N,"필러","'"+f+"' "+c+"번","",c,today));
   const fb=x.fb;if(!fb)return;
-  (fb.habits||[]).forEach(h=>{const k=nkey(h.pattern);if(!k)return;const o=N.habits[k]||(N.habits[k]={pattern:h.pattern,count:0,examples:[],fix:h.fix||"",last:""});o.count++;o.last=today;if(h.fix)o.fix=h.fix;if(h.example){o.examples.unshift(h.example);o.examples=o.examples.slice(0,3)}});
+  (fb.habits||[]).forEach(h=>{if(!h||!h.pattern)return;if(habitCat(h.pattern).k==="filler"&&x.fillers&&Object.keys(x.fillers).length)return;addHabit(N,h.pattern,h.example,h.fix,1,today)});
   (fb.english_fixes||[]).forEach(w=>{const k=nkey(w.said);if(!k||!w.better)return;const o=N.words[k]||(N.words[k]={said:w.said,better:w.better,count:0,last:""});o.count++;o.better=w.better;o.last=today});
   (fb.pron_suspects||[]).forEach(p=>{const k=nkey(p.likely);if(!k)return;const o=N.pron[k]||(N.pron[k]={likely:p.likely,heard:[],tip:p.tip||"",count:0,last:""});o.count++;o.last=today;if(p.tip)o.tip=p.tip;if(p.heard&&!o.heard.includes(p.heard)){o.heard.unshift(p.heard);o.heard=o.heard.slice(0,3)}});
  });
@@ -425,11 +439,13 @@ function mergeNotes(log){
  LS.set("notes",N);renderNotes();
 }
 function renderNotes(){
- const N=state.notes,b=$("notesBody");
- const groups=[["말버릇",N.habits,h=>h.pattern+" · "+h.count+"번"+(h.fix?" → "+h.fix:"")+(h.examples&&h.examples[0]?" (예: \""+h.examples[0]+"\")":"")],["더 나은 단어·표현",N.words,w=>w.said+"  →  "+w.better+(w.count>1?" · "+w.count+"번":"")],["발음 의심 단어",N.pron,p=>p.likely+(p.heard&&p.heard.length?" (\""+p.heard.join("\", \"")+"\" 로 들림)":"")+(p.tip?" · "+p.tip:"")+(p.count>1?" · "+p.count+"번":"")]];
- if(!groups.some(g=>Object.keys(g[1]).length))return;
+ const N=regroupHabits(state.notes),b=$("notesBody");
+ const H=Object.values(N.habits||{}).sort((a,c)=>c.count-a.count),W=Object.values(N.words||{}).sort((a,c)=>c.count-a.count),P=Object.values(N.pron||{}).sort((a,c)=>c.count-a.count);
+ if(!H.length&&!W.length&&!P.length)return;
  b.textContent="";
- groups.forEach(([t,obj,f])=>{const arr=Object.values(obj).sort((a,c)=>c.count-a.count);if(!arr.length)return;b.appendChild(el("h4",t));const ul=el("ul");arr.slice(0,15).forEach(x=>ul.appendChild(el("li",f(x))));b.appendChild(ul)});
+ if(H.length){b.appendChild(el("h4","말버릇"));const g=el("div",null,"nb-grid");H.forEach(h=>{const c=HABIT_CATS.find(x=>x.k===h.cat)||OTHER_CAT;const card=el("div",null,"nb-card");const top=el("div",null,"nb-top");top.appendChild(el("span",h.pattern,"nb-name"));top.appendChild(el("span",h.count+"번","nb-cnt"));card.appendChild(top);if(c.fix)card.appendChild(el("div",c.fix,"nb-fix"));const ex=(h.examples||[]).filter(e=>e.ex);const row=e=>{const r=el("div",null,"nb-row");r.appendChild(el("div","내 말  “"+e.ex+"”","nb-said"));if(e.fix)r.appendChild(el("div","이렇게  "+e.fix,"nb-better"));return r};if(ex.length){card.appendChild(row(ex[0]));if(ex.length>1){const d=el("details",null,"nb-ex");d.appendChild(el("summary","지난 예 "+(ex.length-1)+"개 더 보기"));ex.slice(1).forEach(e=>d.appendChild(row(e)));card.appendChild(d)}}g.appendChild(card)});b.appendChild(g)}
+ if(W.length){b.appendChild(el("h4","더 나은 단어·표현"));const t=el("div",null,"nb-pairs");W.slice(0,20).forEach(w=>{const r=el("div",null,"nb-pair");r.appendChild(el("div",w.said,"nb-said"));r.appendChild(el("div","→ "+w.better+(w.count>1?"  ("+w.count+"번)":""),"nb-better"));t.appendChild(r)});b.appendChild(t)}
+ if(P.length){b.appendChild(el("h4","발음 의심 단어"));const t=el("div",null,"nb-pairs");P.slice(0,20).forEach(p=>{const r=el("div",null,"nb-pair");r.appendChild(el("div",p.likely+(p.count>1?"  ("+p.count+"번)":""),"nb-name"));r.appendChild(el("div",(p.heard&&p.heard.length?"“"+p.heard.join("”, “")+"”로 들림":"")+(p.tip?" · "+p.tip:""),"nb-better"));t.appendChild(r)});b.appendChild(t)}
  const reset=el("button","노트 비우기","btn");reset.style.marginTop="10px";
  reset.onclick=()=>{if(!reset.dataset.arm){reset.dataset.arm="1";reset.textContent="한 번 더 누르면 모두 지워져요";return}state.notes={habits:{},words:{},pron:{}};LS.set("notes",state.notes);if(dbOn())db("saveNotes",{notes:state.notes}).catch(e=>dbMsg(e.message,true));b.textContent="";b.appendChild(el("p","아직 노트가 없어요.","muted"))};
  b.appendChild(reset);

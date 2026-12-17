@@ -83,3 +83,20 @@ input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--a
 .tab.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
 .ok{color:var(--good)}.err{color:var(--bad)}
 .hist-item{border-top:1px solid var(--line);padding:10px 0}
+
+/* 교정 노트 */
+#notesBody h4{margin:18px 0 8px}
+.nb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.nb-card{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--chip)}
+.nb-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.nb-name{font-weight:700}
+.nb-cnt{font:700 12px "SF Mono",ui-monospace,Menlo,monospace;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:2px 9px}
+.nb-fix{font-size:13.5px;margin-top:6px}
+.nb-ex{margin-top:8px;font-size:13px}
+.nb-ex summary{cursor:pointer;color:var(--muted)}
+.nb-row{border-top:1px dashed var(--line);padding:6px 0}
+.nb-said{color:var(--muted);font-size:13px}
+.nb-better{font-size:13.5px;margin-top:2px;font-weight:600;color:var(--accent)}
+.nb-pairs{display:grid;gap:6px}
+.nb-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:12px;border-bottom:1px solid var(--line);padding:6px 0}
+@media (max-width:560px){.nb-pair{grid-template-columns:1fr;gap:2px}}
